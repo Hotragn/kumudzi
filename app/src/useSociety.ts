@@ -94,6 +94,10 @@ export function messageOf(cause: unknown): string {
   if (/trustline|balance is not sufficient|resulting balance|insufficient/i.test(text)) {
     return 'This account does not have enough money for that.';
   }
+  if (/Invalid contract ID/i.test(text)) return 'This link is not the address of a society.';
+  if (/Unsupported address type|invalid checksum/i.test(text)) {
+    return 'One of the addresses has a typing mistake. Copy it again.';
+  }
   if (cause instanceof UnknownOutcomeError) {
     return 'The network has not confirmed this yet. Check the page before you try again, because it may still go through.';
   }

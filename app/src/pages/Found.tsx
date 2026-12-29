@@ -44,7 +44,8 @@ function FoundForm() {
   const [officers, setOfficers] = useState(['', '', '']);
   const [objections, setObjections] = useState(3);
   const founder = wallet ?? identitiesFor('', device)[0];
-  const repeated = new Set(officers).size !== officers.length;
+  const entered = officers.filter(Boolean);
+  const repeated = new Set(entered).size !== entered.length;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -161,7 +162,7 @@ function FoundForm() {
               Add another officer
             </button>
           )}
-          {repeated && officers.every(Boolean) && <p className="problem shown">Each officer needs their own account.</p>}
+          {repeated && <p className="problem shown">Each officer needs their own account.</p>}
         </fieldset>
 
         <div className="buttons">

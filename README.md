@@ -38,7 +38,9 @@ I ran a funeral in a society of **1,000 members** on testnet, the size of Dunoon
 | Payment | [`3dcac2efa17c...`](https://stellar.expert/explorer/testnet/tx/3dcac2efa17c8ee00ab11ee0e4d9e56b8bdcf6b98309b29678aa5855f09aa563) |
 | Society | [`CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E`](https://stellar.expert/explorer/testnet/contract/CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E) |
 
-`npm run verify` reads all 1,000 books from the ledger and checks that the money matches. `npm run thousand` repeats the whole test in about ten minutes. I measured both fees within the same hour, because the network changes its rates: the same payment with 20 members cost 0.136 XLM earlier that day.
+`npm run verify` reads all 1,000 books from the ledger and checks that the money matches. `npm run thousand` repeats the whole test in about ten minutes. The recorded run took longer, because my computer was suspended for 80 minutes while members were joining.
+
+I made both payments within two minutes of each other, because the network changes its rates. [An earlier payment with 20 members](https://stellar.expert/explorer/testnet/tx/2c84a3097de731f273e677493b94a3dda7f2d1854b281e0bd4edb1ed3dceda44) cost 0.1359589 XLM.
 
 ## How it works
 
@@ -90,7 +92,7 @@ Not done, or not proven:
 - **The same person in two books.** The ledger holds seals, not names, so the contract cannot tell that two members cover the same relative. The officers have to notice.
 - **Keys and names in the browser.** Test keys are stored unencrypted in one browser, and there is no way to export them. If the browser is cleared, the keys and the names behind the seals are gone.
 - **Quiet books.** The network archives a book that nobody has touched for about 175 days. The money stays in the contract, and the next transaction that uses the book should restore it. I have not tested that, and until then the app cannot show the book.
-- **Joining has a cost.** In the practice society each member paid 0.20 to 0.32 lumens to open a book, mostly rent for keeping it on the ledger. Officers pay a smaller fee to admit people. The app does not cover these fees for members.
+- **Joining has a cost.** In the practice society each member paid 0.20 to 0.32 lumens to open a book, mostly rent for keeping it on the ledger. The first officer to admit a group paid about 0.04 to 0.08 lumens for each person. The app does not cover these fees for members.
 - **Local law.** Many countries regulate funeral cover. A real society must check its own rules first.
 
 ## Deployment
@@ -114,7 +116,7 @@ Every transaction of the practice society is listed in [`deployments/demo.json`]
 | `npm test` | Type checks and SDK tests |
 | `cargo test` | Contract tests, including random histories that must always add up. Needs Rust from [rustup](https://rustup.rs), which installs the right version by itself |
 
-To rebuild the contract you need Rust and the Stellar CLI 30.0.1: `scripts/build-contract.sh`. To upload your own copy, create a key with `stellar keys generate me --network testnet --fund` and run `scripts/upload.sh me`.
+To rebuild the contract you need Rust (through rustup) and the Stellar CLI 30.0.1: `scripts/build-contract.sh`. To upload your own copy, create a key with `stellar keys generate me --network testnet --fund` and run `scripts/upload.sh me`.
 
 ## Layout
 
