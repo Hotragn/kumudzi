@@ -67,7 +67,7 @@ There is no backend. The page talks to Stellar and to nothing else.
 
 ## Names stay private
 
-Many members of these associations have no papers, so a public list of names would be dangerous. The ledger stores a seal for each person: a SHA-256 hash of a random salt, the name and the birth date. The names stay in the member's browser. When a death is reported, the family sends the officers a private link, and the officer's browser checks that the name matches the seal. The details sit after the `#` in the link, which browsers do not send to servers. See [`people.ts`](sdk/src/people.ts).
+Burial societies are often formed by migrants, and a public list of who they are and who has died could put people at risk. The ledger stores a seal for each person: a SHA-256 hash of a random salt, the name and the birth date. The names stay in the member's browser. When a death is reported, the family sends the officers a private link, and the officer's browser checks that the name matches the seal. The details sit after the `#` in the link, which browsers do not send to servers. See [`people.ts`](sdk/src/people.ts).
 
 ## What is live and what is not
 
