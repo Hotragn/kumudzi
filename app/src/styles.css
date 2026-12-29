@@ -1,0 +1,914 @@
+/*
+ * The page is printed like an old savings passbook: pale green security paper,
+ * petrol ink, and carmine stamps. Atkinson Hyperlegible was drawn for readers
+ * with low vision, and many members of these societies are older.
+ */
+:root {
+  --paper: #dfe9e3;
+  --leaf: #fbfdfb;
+  --rule: #b4c8bd;
+  --ink: #142a2e;
+  --soft: #45605f;
+  --petrol: #0f4a4f;
+  --petrol-deep: #0a3539;
+  --carmine: #a92036;
+  --saffron: #f0b429;
+  --good: #1c6b45;
+  --body: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --display: 'Besley Variable', Georgia, serif;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 1rem;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.55 var(--body);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2rem, 1.3rem + 2.9vw, 3.5rem);
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.9rem);
+}
+
+h3 {
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+a {
+  color: var(--petrol);
+  text-underline-offset: 0.2em;
+}
+
+small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+:focus-visible {
+  outline: 3px solid var(--saffron);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* Buttons */
+
+button,
+.button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.6rem 1.15rem;
+  border: 2px solid var(--petrol);
+  border-radius: 4px;
+  background: var(--petrol);
+  color: #fff;
+  font: 650 1rem/1.3 var(--body);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  background: var(--petrol-deep);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.secondary,
+.secondary:hover:not(:disabled) {
+  background: transparent;
+  color: var(--petrol);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--leaf);
+}
+
+.quiet {
+  padding-inline: 0.25rem;
+  border-color: transparent;
+  background: none;
+  color: var(--petrol);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.quiet:hover:not(:disabled) {
+  background: none;
+  text-decoration-thickness: 2px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Frame */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 0.9rem 1.25rem;
+}
+
+.brand {
+  color: var(--carmine);
+  font: 800 1.45rem/1 var(--display);
+  text-decoration: none;
+}
+
+.network {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.page,
+.home {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 7rem;
+}
+
+.lead {
+  max-width: 36em;
+  font-size: 1.2rem;
+}
+
+/* Home */
+
+.hero {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+  padding: 1.5rem 0 4rem;
+}
+
+.hero > div:first-child {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  max-width: 27rem;
+  padding: 1.4rem;
+  border: 1px solid var(--rule);
+  background: var(--leaf);
+  box-shadow: 0.5rem 0.5rem 0 var(--petrol);
+}
+
+.progress {
+  min-height: 3rem;
+  color: var(--soft);
+}
+
+.progress li {
+  padding: 0.15rem 0 0.15rem 1.3rem;
+  background: radial-gradient(circle at 0.4rem 0.85rem, var(--carmine) 0.2rem, transparent 0.23rem);
+}
+
+.story {
+  margin-inline: calc(50% - 50vw);
+  padding: 3.5rem max(1.25rem, calc(50vw - 35.75rem));
+  background: var(--petrol-deep);
+  color: #e6f0ea;
+}
+
+.story a {
+  color: var(--saffron);
+}
+
+.cases {
+  display: grid;
+  gap: 2rem 3.5rem;
+  margin-top: 2rem;
+}
+
+.cases article {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  max-width: 34rem;
+}
+
+.cases h3 {
+  color: #fff;
+}
+
+.how {
+  padding: 3.5rem 0;
+}
+
+.how dl {
+  display: grid;
+  gap: 1.75rem 3.5rem;
+  margin-top: 1.75rem;
+}
+
+.how dt {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.how dd {
+  max-width: 33rem;
+}
+
+.home footer {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 42rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  color: var(--soft);
+}
+
+/* Society */
+
+.society {
+  display: grid;
+  gap: 2.25rem;
+}
+
+.society section {
+  min-width: 0;
+}
+
+.society section > h2 {
+  margin-bottom: 0.9rem;
+}
+
+.loading {
+  padding-block: 5rem;
+}
+
+.masthead {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.masthead h1 {
+  font-size: clamp(1.8rem, 1.3rem + 2vw, 2.75rem);
+}
+
+.rules {
+  max-width: 42em;
+  margin-top: 0.7rem;
+}
+
+.ready strong {
+  display: block;
+  color: var(--carmine);
+  font: 700 clamp(2.5rem, 2rem + 2.5vw, 3.75rem) / 1 var(--display);
+}
+
+.ready span {
+  font-weight: 650;
+}
+
+.columns {
+  display: grid;
+  gap: 2.25rem 2rem;
+}
+
+.columns > section {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.empty {
+  padding: 1.25rem;
+  border: 1px dashed var(--soft);
+  color: var(--soft);
+}
+
+.card,
+.claim {
+  display: grid;
+  gap: 1rem;
+  padding: 1.35rem;
+  border: 1px solid var(--rule);
+  background: var(--leaf);
+}
+
+.card > button,
+.actions form > button {
+  justify-self: start;
+}
+
+/* Guide */
+
+.guide {
+  display: grid;
+  gap: 0.4rem 1.5rem;
+  align-items: center;
+  justify-items: start;
+  padding: 1rem 1.35rem 1.2rem;
+  background: var(--saffron);
+}
+
+.guide-count {
+  font-weight: 700;
+}
+
+.guide h2 {
+  font-size: 1.4rem;
+}
+
+.guide p {
+  max-width: 44em;
+}
+
+/* Who is acting */
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  padding-block: 0.8rem;
+  border-block: 1px solid var(--rule);
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.person {
+  padding: 0.35rem 0.75rem;
+  border-color: var(--rule);
+  background: var(--leaf);
+  color: var(--ink);
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.person small {
+  color: inherit;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.person:hover:not(:disabled) {
+  border-color: var(--petrol);
+  background: var(--leaf);
+}
+
+.person[aria-pressed='true'],
+.person[aria-pressed='true']:hover {
+  border-color: var(--petrol);
+  background: var(--petrol);
+  color: #fff;
+}
+
+.balance {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Passbook */
+
+.passbook {
+  display: grid;
+  border: 1px solid var(--petrol);
+  background: var(--leaf);
+  box-shadow: 0.4rem 0.4rem 0 var(--petrol);
+}
+
+.leaf {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+  padding: 1.25rem;
+}
+
+.leaf-label {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+.cover h3 {
+  font: 700 1.5rem/1.2 var(--display);
+}
+
+.worth strong {
+  display: block;
+  font: 700 2rem/1.1 var(--display);
+}
+
+.covered li {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.covered em {
+  color: var(--soft);
+  font-style: normal;
+  text-align: right;
+}
+
+.covered em.ok {
+  color: var(--good);
+  font-weight: 650;
+}
+
+/* Fine printed lines, like the background of a bank book. */
+.stamps {
+  border-top: 1px dashed var(--soft);
+  background: repeating-radial-gradient(circle at 50% 135%, transparent 0 5px, rgb(15 74 79 / 9%) 5px 6px);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.slot {
+  aspect-ratio: 80 / 96;
+  border: 1px dashed var(--rule);
+}
+
+.stamp {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.stamp-paper {
+  fill: #fdf3ee;
+}
+
+.stamp-ink {
+  fill: var(--carmine);
+}
+
+.stamp-lines,
+.stamp-hatch {
+  fill: none;
+  stroke: #fdf3ee;
+  stroke-width: 0.6;
+  opacity: 0.55;
+}
+
+.stamp-hatch {
+  stroke: var(--carmine);
+  stroke-width: 0.9;
+  opacity: 1;
+}
+
+.stamp-value {
+  fill: #fdf3ee;
+  font: 700 12px var(--display);
+}
+
+.stamp-name {
+  fill: #fdf3ee;
+  font: 700 7px var(--display);
+  letter-spacing: 0.12em;
+}
+
+.stamp.used .stamp-ink {
+  fill: #c98490;
+}
+
+.stamp.used .stamp-hatch {
+  stroke: #c98490;
+}
+
+.postmark {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.postmark text {
+  fill: var(--ink);
+  stroke: none;
+  font: 700 6.5px var(--body);
+}
+
+.postmark .postmark-number {
+  font-size: 10px;
+}
+
+/* Forms */
+
+form,
+fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+fieldset {
+  margin: 0;
+  padding: 1.35rem;
+  border: 1px solid var(--rule);
+  background: var(--leaf);
+}
+
+legend {
+  padding: 0 0.4rem;
+  font: 700 1.2rem/1 var(--display);
+}
+
+.found,
+.found form {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.found {
+  max-width: 50rem;
+}
+
+.pair {
+  display: grid;
+  gap: 1rem;
+  align-items: end;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.inline > .hint {
+  flex-basis: 100%;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.field label,
+.choice > span {
+  font-weight: 650;
+}
+
+.hint {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1.5px solid var(--soft);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.inline input {
+  width: 9rem;
+}
+
+.problem {
+  display: none;
+  color: var(--carmine);
+  font-weight: 650;
+}
+
+.problem.shown,
+input:user-invalid + .problem {
+  display: block;
+}
+
+input:user-invalid {
+  border-color: var(--carmine);
+  background: #fdf1f2;
+}
+
+.officer {
+  display: grid;
+  justify-items: start;
+}
+
+.officer .field {
+  width: 100%;
+}
+
+.actions details {
+  border-bottom: 1px solid var(--rule);
+}
+
+.actions summary {
+  padding: 0.7rem 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.actions details > form {
+  padding-bottom: 1.1rem;
+}
+
+.columns > section > .secondary {
+  justify-self: start;
+}
+
+/* Funerals */
+
+.claims {
+  display: grid;
+  gap: 1rem;
+}
+
+.claim {
+  border-left: 0.4rem solid var(--saffron);
+}
+
+.claim.paid {
+  border-left-color: var(--petrol);
+}
+
+.claim.stopped {
+  border-left-color: var(--carmine);
+}
+
+.claim header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.status {
+  font-weight: 650;
+}
+
+.claim dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.claim dd {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.claim dd small {
+  font-weight: 400;
+}
+
+/* Members */
+
+.scroll {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  background: var(--leaf);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+thead th {
+  color: var(--soft);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.bad {
+  color: var(--carmine);
+  font-weight: 650;
+}
+
+/* Recount */
+
+.recount {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+}
+
+.recount p {
+  max-width: 40em;
+}
+
+.recount li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.recount li strong {
+  min-width: 2rem;
+  color: var(--good);
+}
+
+.recount li.bad strong {
+  color: var(--carmine);
+}
+
+.recount small {
+  overflow-wrap: anywhere;
+}
+
+/* What just happened */
+
+.receipt {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  z-index: 1;
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 0.75rem 1.1rem;
+  background: var(--ink);
+  color: #fff;
+}
+
+.receipt.empty {
+  display: none;
+}
+
+.receipt p {
+  flex: 1;
+}
+
+.receipt a {
+  display: block;
+}
+
+.receipt a,
+.receipt .quiet {
+  color: var(--saffron);
+}
+
+.receipt-mark {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: #7fd1a4;
+}
+
+.receipt.failed .receipt-mark {
+  border-radius: 0;
+  background: #ff9aa8;
+}
+
+.receipt.busy .receipt-mark {
+  border: 2px solid var(--saffron);
+  border-right-color: transparent;
+  background: none;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt.busy .receipt-mark {
+    animation-duration: 4s;
+  }
+}
+
+@media (min-width: 40rem) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .guide {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    grid-template-columns: 1fr auto;
+  }
+
+  .guide-count {
+    grid-column: 1 / -1;
+  }
+
+  .pair.wide {
+    grid-template-columns: 3fr 1fr;
+  }
+
+  .passbook {
+    grid-template-columns: 1fr 1.25fr;
+  }
+
+  .stamps {
+    border-top: 0;
+    border-left: 1px dashed var(--soft);
+  }
+
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cases,
+  .how dl {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: 1.35fr 1fr;
+  }
+
+  .masthead {
+    grid-template-columns: 1.7fr 1fr;
+    align-items: end;
+  }
+
+  .columns {
+    grid-template-columns: 1.35fr 1fr;
+  }
+}

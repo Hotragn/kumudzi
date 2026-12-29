@@ -1,0 +1,22 @@
+{
+  "name": "kumudzi-workspace",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["sdk", "app"],
+  "scripts": {
+    "app": "npm run dev --workspace app",
+    "build": "npm run build --workspace app",
+    "demo": "tsx sdk/src/cli/demo.ts",
+    "thousand": "tsx sdk/src/cli/thousand.ts",
+    "verify": "tsx sdk/src/cli/verify.ts",
+    "test": "npm run typecheck && npm test --workspace sdk",
+    "typecheck": "tsc -p sdk && tsc -p app"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,97 @@
+import {
+  Society,
+  TESTNET,
+  assetOf,
+  ledgerTime,
+  type Book,
+  type Claim,
+  type Rules,
+  type Totals,
+} from '@kumudzi/sdk';
+import type { Asset } from '@stellar/stellar-sdk';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+export interface Snapshot {
+  rules: Rules;
+  officers: string[];
+  totals: Totals;
+  books: Map<string, Book>;
+  claims: Claim[];
+  asset: Asset;
+}
+
+const REFRESH_MS = 6000;
+
+/** Keeps a live copy of one society, read straight from the ledger. */
+export function useSociety(id: string) {
+  const society = useMemo(() => new Society(TESTNET, id), [id]);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [error, setError] = useState<string>();
+  const started = useRef(0);
+  const shown = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const turn = ++started.current;
+    try {
+      const [rules, officers, totals] = await Promise.all([society.rules(), society.officers(), society.totals()]);
+      const [roster, claims, asset] = await Promise.all([
+        society.roster(totals.books),
+        society.claims(totals.claims),
+        assetOf(TESTNET, rules.token),
+      ]);
+      const books = await society.books(roster);
+      // A slow answer must not replace a newer one.
+      if (turn > shown.current) {
+        shown.current = turn;
+        setSnapshot({ rules, officers, totals, books, claims, asset });
+        setError(undefined);
+      }
+    } catch (cause) {
+      if (turn > shown.current) setError(messageOf(cause));
+    }
+  }, [society]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    // The next read starts only after the last one ends, however slow it was.
+    const loop = async () => {
+      if (!document.hidden) await refresh();
+      if (!stopped) timer = setTimeout(loop, REFRESH_MS);
+    };
+    void loop();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [refresh]);
+
+  return { society, snapshot, error, refresh };
+}
+
+/** The network's clock in Unix seconds, ticking once a second. */
+export function useNow(): number {
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(Date.now() / 1000);
+  useEffect(() => {
+    ledgerTime(TESTNET).then((time) => setOffset(Number(time) - Date.now() / 1000), () => {});
+    const timer = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now + offset;
+}
+
+/** The sentence a person should read, without the wrapping the SDK adds. */
+export function messageOf(cause: unknown): string {
+  const text = cause instanceof Error ? cause.message : String(cause);
+  if (/trustline|balance is not sufficient|resulting balance|insufficient/i.test(text)) {
+    return 'This account does not have enough money for that.';
+  }
+  if (/Waited \d+ seconds/.test(text)) {
+    return 'The network has not confirmed this yet. Check the page before you try again, because it may still go through.';
+  }
+  if (/Failed to fetch|NetworkError|Load failed/i.test(text)) {
+    return 'Could not reach the Stellar testnet. Check your connection and try again.';
+  }
+  return text.split('\n')[0]!.replace(/^Error: /, '');
+}

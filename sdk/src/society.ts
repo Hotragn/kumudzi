@@ -1,0 +1,250 @@
+/** Typed access to one society contract. */
+import {
+  Address,
+  BASE_FEE,
+  Operation,
+  TransactionBuilder,
+  nativeToScVal,
+  scValToNative,
+  xdr,
+} from '@stellar/stellar-sdk';
+import { AssembledTransaction, Client, Spec } from '@stellar/stellar-sdk/contract';
+import { hexToBytes, randomBytes } from '@noble/hashes/utils.js';
+import contract from './interface.json' with { type: 'json' };
+import type { Network } from './network.ts';
+import { RoomyServer, pause, submit } from './rpc.ts';
+import type { Signer } from './signer.ts';
+
+export interface Rules {
+  name: string;
+  /** Contract address of the asset stamps are bought in. */
+  token: string;
+  /** Price of one stamp, seven decimals. */
+  stamp: bigint;
+  /** Seconds. */
+  waiting: bigint;
+  window: bigint;
+  approvals: number;
+  objections: number;
+}
+
+export interface Totals {
+  books: number;
+  active: number;
+  funerals: number;
+  stamps: bigint;
+  claims: number;
+  unsent: bigint;
+}
+
+export interface Person {
+  seal: Uint8Array;
+  /** Unix seconds. */
+  since: bigint;
+  buried: boolean;
+}
+
+export interface Book {
+  owner: string;
+  /** Funerals already paid when this unbroken run of stamps began. */
+  from: number;
+  until: number;
+  people: Person[];
+}
+
+export interface Report {
+  book: string;
+  person: number;
+  died: bigint;
+  director: string;
+  director_fee: bigint;
+  family: string;
+  papers: Uint8Array;
+}
+
+/** A share of a payout. It stays on record after it is sent. */
+export interface Due {
+  amount: bigint;
+  sent: boolean;
+}
+
+export interface Payout {
+  funeral: number;
+  members: number;
+  director: Due;
+  family: Due;
+}
+
+export type Stage =
+  | { tag: 'Reported' }
+  | { tag: 'Approved'; values: [bigint] }
+  | { tag: 'Stopped' }
+  | { tag: 'Paid'; values: [Payout] };
+
+export interface Claim {
+  report: Report;
+  approvals: string[];
+  objections: string[];
+  stage: Stage;
+}
+
+export interface Sent<T> {
+  hash: string;
+  value: T;
+}
+
+type Method = (args?: object) => Promise<AssembledTransaction<unknown>>;
+
+const ATTEMPTS = 4;
+const ROSTER_PAGE = 100;
+const ENTRIES_PER_REQUEST = 200;
+const spec = new Spec(contract.society);
+
+export class Society {
+  constructor(
+    readonly network: Network,
+    readonly id: string,
+  ) {}
+
+  /** Creates a new society. Its rules can never be changed. */
+  static async found(
+    network: Network,
+    founder: Signer,
+    rules: Rules,
+    officers: string[],
+  ): Promise<Sent<Society>> {
+    const server = new RoomyServer(network.rpcUrl);
+    const tx = new TransactionBuilder(await server.getAccount(founder.address), {
+      fee: BASE_FEE,
+      networkPassphrase: network.passphrase,
+    })
+      .addOperation(
+        Operation.createCustomContract({
+          address: new Address(founder.address),
+          wasmHash: hexToBytes(network.code),
+          salt: randomBytes(32),
+          constructorArgs: spec.funcArgsToScVals('__constructor', { rules, officers }),
+        }),
+      )
+      .setTimeout(120)
+      .build();
+    const ready = await server.prepareTransaction(tx);
+    const signed = await founder.sign(ready.toXDR(), network.passphrase);
+    const result = await submit(server, TransactionBuilder.fromXDR(signed, network.passphrase));
+    const id = scValToNative(result.returnValue!) as string;
+    return { hash: result.txHash, value: new Society(network, id) };
+  }
+
+  rules = () => this.read<Rules>('rules');
+  officers = () => this.read<string[]>('officers');
+  totals = () => this.read<Totals>('totals');
+  book = (book: string) => this.read<Book>('book', { book });
+  claim = (claim: number) => this.read<Claim>('claim', { claim });
+
+  /** Every claim, oldest first. */
+  async claims(count: number): Promise<Claim[]> {
+    return Promise.all(Array.from({ length: count }, (_, id) => this.claim(id)));
+  }
+
+  /** The address of every book, in the order they were opened. */
+  async roster(count: number): Promise<string[]> {
+    const pages = Array.from({ length: Math.ceil(count / ROSTER_PAGE) }, (_, page) => page);
+    return (await Promise.all(pages.map((page) => this.read<string[]>('roster', { page })))).flat();
+  }
+
+  /** Reads many books straight from the ledger, 200 at a time. */
+  async books(ids: string[]): Promise<Map<string, Book>> {
+    const server = new RoomyServer(this.network.rpcUrl);
+    const found = new Map<string, Book>();
+    for (let i = 0; i < ids.length; i += ENTRIES_PER_REQUEST) {
+      const keys = ids.slice(i, i + ENTRIES_PER_REQUEST).map((id) =>
+        xdr.LedgerKey.contractData(
+          new xdr.LedgerKeyContractData({
+            contract: new Address(this.id).toScAddress(),
+            key: xdr.ScVal.scvVec([nativeToScVal('Book', { type: 'symbol' }), new Address(id).toScVal()]),
+            durability: xdr.ContractDataDurability.persistent,
+          }),
+        ),
+      );
+      const { entries } = await server.getLedgerEntries(...keys);
+      for (const { val } of entries) {
+        const data = val.value as xdr.ContractDataEntry;
+        const [, id] = scValToNative(data.key) as [string, string];
+        found.set(id, scValToNative(data.val) as Book);
+      }
+    }
+    return found;
+  }
+
+  join = (member: Signer, stamps: number, people: Uint8Array[]) =>
+    this.write<Book>(member, 'join', { member: member.address, stamps, people });
+  buyStamps = (payer: Signer, book: string, stamps: number) =>
+    this.write<Book>(payer, 'buy_stamps', { payer: payer.address, book, stamps });
+  cashIn = (owner: Signer, book: string, stamps: number) =>
+    this.write<Book>(owner, 'cash_in', { owner: owner.address, book, stamps });
+  addPerson = (owner: Signer, book: string, seal: Uint8Array) =>
+    this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal });
+  report = (reporter: Signer, report: Report) =>
+    this.write<number>(reporter, 'report', { reporter: reporter.address, report });
+  approve = (officer: Signer, claim: number) =>
+    this.write<Claim>(officer, 'approve', { officer: officer.address, claim });
+  object = (owner: Signer, book: string, claim: number) =>
+    this.write<Claim>(owner, 'object', { owner: owner.address, book, claim });
+  pay = (sender: Signer, claim: number) => this.write<Payout>(sender, 'pay', { claim });
+  replaceOfficer = (officer: Signer, old: string, next: string) =>
+    this.write<boolean>(officer, 'replace_officer', { officer: officer.address, old, new: next });
+
+  private async read<T>(method: string, args?: object): Promise<T> {
+    const tx = await this.call(method, args);
+    return unwrap<T>(tx.result);
+  }
+
+  private async write<T>(signer: Signer, method: string, args?: object): Promise<Sent<T>> {
+    for (let attempt = 1; ; attempt++) {
+      const tx = await this.call(method, args, signer);
+      // Surfaces a contract error from the simulation before anything is signed.
+      unwrap(tx.result);
+      const sent = await tx.signAndSend({ force: true });
+      const hash = sent.sendTransactionResponse?.hash;
+      if (sent.getTransactionResponse?.status === 'SUCCESS' && hash) {
+        return { hash, value: unwrap<T>(sent.result) };
+      }
+      // Somebody else changed the society between simulation and execution. A
+      // failed transaction has no effect, so it is safe to sign a new one.
+      if (attempt === ATTEMPTS) throw new Error(`${method} failed on the network, transaction ${hash}`);
+      await pause(1000 * attempt);
+    }
+  }
+
+  private call(method: string, args?: object, signer?: Signer) {
+    const { passphrase, rpcUrl } = this.network;
+    const client = new Client(spec, {
+      contractId: this.id,
+      networkPassphrase: passphrase,
+      rpcUrl,
+      server: new RoomyServer(rpcUrl),
+      ...(signer && {
+        publicKey: signer.address,
+        signTransaction: async (tx: string) => ({
+          signedTxXdr: await signer.sign(tx, passphrase),
+          signerAddress: signer.address,
+        }),
+      }),
+    });
+    return (client as unknown as Record<string, Method>)[method]!(args);
+  }
+}
+
+/** Contract functions that can fail return a wrapper. Everything else returns the bare value. */
+function unwrap<T>(result: unknown): T {
+  const wrapped = result as { unwrap?: () => T };
+  return typeof wrapped?.unwrap === 'function' ? wrapped.unwrap() : (result as T);
+}
+
+/** How many more funerals a book's stamps reach. */
+export const stampsLeft = (book: Pick<Book, 'until'>, totals: Pick<Totals, 'funerals'>) =>
+  Math.max(0, book.until - totals.funerals);
+
+/** How many funerals a book has given to in its current run. */
+export const stampsUsed = (book: Pick<Book, 'from' | 'until'>, totals: Pick<Totals, 'funerals'>) =>
+  Math.min(book.until, totals.funerals) - book.from;

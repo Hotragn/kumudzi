@@ -1,0 +1,133 @@
+//! A burial society where nobody holds the money.
+//!
+//! Members buy stamps in advance. One stamp is one member's gift to one
+//! funeral. When a death is confirmed, one stamp is used in every live book and
+//! the money goes to the funeral director and the family. Unused stamps can be
+//! turned back into money by the member at any time.
+//!
+//! Books are not touched when a funeral is paid. Each one stores the number of
+//! the last funeral its stamps reach, and the society counts how many books end
+//! at each number. A funeral therefore costs the same for ten members as for
+//! ten thousand.
+#![no_std]
+
+mod books;
+mod claims;
+mod events;
+mod store;
+mod types;
+
+#[cfg(test)]
+extern crate std;
+#[cfg(test)]
+mod test;
+
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
+
+pub use types::*;
+
+#[contract]
+pub struct Society;
+
+#[contractimpl]
+impl Society {
+    pub fn __constructor(env: Env, rules: Rules, officers: Vec<Address>) -> Result<(), Error> {
+        if rules.stamp <= 0 {
+            return Err(Error::BadStamp);
+        }
+        if rules.objections == 0 {
+            return Err(Error::BadObjections);
+        }
+        // One spare officer, so a claim can go ahead when it concerns one of them.
+        let repeated = (0..officers.len()).any(|i| {
+            let officer = officers.get_unchecked(i);
+            officers.first_index_of(&officer) != Some(i)
+        });
+        if rules.approvals < 2 || officers.len() <= rules.approvals || repeated {
+            return Err(Error::BadOfficers);
+        }
+        store::set(&env, &Key::Rules, &rules);
+        store::set(&env, &Key::Officers, &officers);
+        store::set(&env, &Key::Totals, &Totals::default());
+        Ok(())
+    }
+
+    /// Opens a book. The first seal is the member, the others are relatives.
+    pub fn join(env: Env, member: Address, stamps: u32, people: Vec<BytesN<32>>) -> Result<Book, Error> {
+        member.require_auth();
+        books::open(&env, &member, stamps, people)
+    }
+
+    /// Adds stamps to any book. Whoever pays, the stamps belong to the book.
+    pub fn buy_stamps(env: Env, payer: Address, book: Address, stamps: u32) -> Result<Book, Error> {
+        payer.require_auth();
+        books::buy(&env, &payer, &book, stamps)
+    }
+
+    /// Turns unused stamps back into money for the owner of the book.
+    pub fn cash_in(env: Env, owner: Address, book: Address, stamps: u32) -> Result<Book, Error> {
+        owner.require_auth();
+        books::cash_in(&env, &owner, &book, stamps)
+    }
+
+    /// Covers one more relative. Their waiting period starts now.
+    pub fn add_person(env: Env, owner: Address, book: Address, seal: BytesN<32>) -> Result<Book, Error> {
+        owner.require_auth();
+        books::add_person(&env, &owner, &book, seal)
+    }
+
+    /// Reports a death. The owner of the book or any officer can do it.
+    pub fn report(env: Env, reporter: Address, report: Report) -> Result<u32, Error> {
+        reporter.require_auth();
+        claims::report(&env, &reporter, report)
+    }
+
+    /// One officer confirms the papers and the people to be paid.
+    pub fn approve(env: Env, officer: Address, claim: u32) -> Result<Claim, Error> {
+        officer.require_auth();
+        claims::approve(&env, &officer, claim)
+    }
+
+    /// One member objects. Enough objections stop the claim for good.
+    pub fn object(env: Env, owner: Address, book: Address, claim: u32) -> Result<Claim, Error> {
+        owner.require_auth();
+        claims::object(&env, &owner, &book, claim)
+    }
+
+    /// Pays an approved claim once the objection window is over. Anyone can
+    /// send this. Send it again to retry a payment that could not be received.
+    pub fn pay(env: Env, claim: u32) -> Result<Payout, Error> {
+        claims::pay(&env, claim)
+    }
+
+    /// Votes to replace an officer. Takes effect at the same number of votes as a claim.
+    pub fn replace_officer(env: Env, officer: Address, old: Address, new: Address) -> Result<bool, Error> {
+        officer.require_auth();
+        claims::replace_officer(&env, &officer, old, new)
+    }
+
+    pub fn rules(env: Env) -> Rules {
+        store::rules(&env)
+    }
+
+    pub fn officers(env: Env) -> Vec<Address> {
+        store::officers(&env)
+    }
+
+    pub fn totals(env: Env) -> Totals {
+        store::totals(&env)
+    }
+
+    pub fn book(env: Env, book: Address) -> Result<Book, Error> {
+        store::book(&env, &book)
+    }
+
+    pub fn claim(env: Env, claim: u32) -> Result<Claim, Error> {
+        store::claim(&env, claim)
+    }
+
+    /// Up to 100 book addresses. Pages start at zero.
+    pub fn roster(env: Env, page: u32) -> Vec<Address> {
+        store::roster(&env, page)
+    }
+}

@@ -1,0 +1,247 @@
+//! A death: reported, approved by officers, open to objection, then paid.
+use soroban_sdk::{token::TokenClient, vec, Address, Env};
+
+use crate::books;
+use crate::events::{Approved, Objected, OfficerReplaced, Paid, Reported};
+use crate::store;
+use crate::types::{Book, Claim, Due, Error, Key, Payout, Person, Report, Rules, Stage, Totals};
+
+pub fn report(env: &Env, reporter: &Address, report: Report) -> Result<u32, Error> {
+    let book = store::book(env, &report.book)?;
+    if book.owner != *reporter && !store::officers(env).contains(reporter) {
+        return Err(Error::NotReporter);
+    }
+    if report.director_fee < 0 {
+        return Err(Error::BadFee);
+    }
+    let person = unburied(&book, report.person)?;
+    let mut totals = store::totals(env);
+    check_cover(env, &totals, &book, &person, report.died)?;
+
+    let id = totals.claims;
+    totals.claims += 1;
+    store::set(env, &Key::Totals, &totals);
+    Reported {
+        book: report.book.clone(),
+        claim: id,
+        reporter: reporter.clone(),
+    }
+    .publish(env);
+    let claim = Claim {
+        report,
+        approvals: vec![env],
+        objections: vec![env],
+        stage: Stage::Reported,
+    };
+    store::save(env, &Key::Claim(id), &claim);
+    Ok(id)
+}
+
+pub fn approve(env: &Env, officer: &Address, id: u32) -> Result<Claim, Error> {
+    let mut claim = store::claim(env, id)?;
+    if !store::officers(env).contains(officer) {
+        return Err(Error::NotOfficer);
+    }
+    if claim.stage != Stage::Reported {
+        return Err(Error::ClaimClosed);
+    }
+    let book = store::book(env, &claim.report.book)?;
+    let Report { director, family, .. } = &claim.report;
+    if [&book.owner, &claim.report.book, director, family].contains(&officer) {
+        return Err(Error::OwnClaim);
+    }
+    if claim.approvals.contains(officer) {
+        return Err(Error::AlreadyAnswered);
+    }
+    claim.approvals.push_back(officer.clone());
+    if claim.approvals.len() >= store::rules(env).approvals {
+        claim.stage = Stage::Approved(env.ledger().timestamp());
+    }
+    store::save(env, &Key::Claim(id), &claim);
+    Approved {
+        claim: id,
+        officer: officer.clone(),
+    }
+    .publish(env);
+    Ok(claim)
+}
+
+pub fn object(env: &Env, owner: &Address, book_id: &Address, id: u32) -> Result<Claim, Error> {
+    let mut claim = store::claim(env, id)?;
+    if !matches!(claim.stage, Stage::Reported | Stage::Approved(_)) {
+        return Err(Error::ClaimClosed);
+    }
+    let rules = store::rules(env);
+    let book = books::owned(env, owner, book_id)?;
+    let now = env.ledger().timestamp();
+    let waited = book
+        .people
+        .iter()
+        .any(|person| person.since + rules.waiting <= now);
+    if !waited || books::stamps_left(&store::totals(env), &book) == 0 {
+        return Err(Error::CannotObject);
+    }
+    if claim.objections.contains(book_id) {
+        return Err(Error::AlreadyAnswered);
+    }
+    claim.objections.push_back(book_id.clone());
+    if claim.objections.len() >= rules.objections {
+        claim.stage = Stage::Stopped;
+    }
+    store::save(env, &Key::Claim(id), &claim);
+    Objected {
+        claim: id,
+        book: book_id.clone(),
+    }
+    .publish(env);
+    Ok(claim)
+}
+
+pub fn pay(env: &Env, id: u32) -> Result<Payout, Error> {
+    let mut claim = store::claim(env, id)?;
+    let rules = store::rules(env);
+    let mut totals = store::totals(env);
+    let mut payout = match claim.stage {
+        Stage::Reported => return Err(Error::NotApproved),
+        Stage::Stopped => return Err(Error::ClaimClosed),
+        Stage::Paid(payout) => payout,
+        Stage::Approved(at) if env.ledger().timestamp() < at + rules.window => {
+            return Err(Error::WindowOpen);
+        }
+        Stage::Approved(_) => use_stamps(env, &rules, &mut totals, id, &claim.report)?,
+    };
+    for (due, to) in [
+        (&mut payout.director, &claim.report.director),
+        (&mut payout.family, &claim.report.family),
+    ] {
+        send(env, &rules, &mut totals, due, to);
+    }
+    claim.stage = Stage::Paid(payout.clone());
+    store::save(env, &Key::Claim(id), &claim);
+    store::set(env, &Key::Totals, &totals);
+    Ok(payout)
+}
+
+pub fn replace_officer(env: &Env, officer: &Address, old: Address, new: Address) -> Result<bool, Error> {
+    let mut officers = store::officers(env);
+    if !officers.contains(officer) {
+        return Err(Error::NotOfficer);
+    }
+    let seat = officers.first_index_of(&old).ok_or(Error::BadReplacement)?;
+    if officers.contains(&new) {
+        return Err(Error::BadReplacement);
+    }
+    let key = Key::Vote(old.clone(), new.clone());
+    let mut votes = store::votes(env, &key);
+    if votes.contains(officer) {
+        return Err(Error::AlreadyAnswered);
+    }
+    votes.push_back(officer.clone());
+    // Votes from people who have since left office do not count.
+    let standing = votes.iter().filter(|voter| officers.contains(voter)).count() as u32;
+    if standing < store::rules(env).approvals {
+        store::save(env, &key, &votes);
+        return Ok(false);
+    }
+    env.storage().persistent().remove(&key);
+    officers.set(seat, new.clone());
+    store::set(env, &Key::Officers, &officers);
+    OfficerReplaced { old, new }.publish(env);
+    Ok(true)
+}
+
+/// Takes one stamp from every live book and divides the money.
+fn use_stamps(
+    env: &Env,
+    rules: &Rules,
+    totals: &mut Totals,
+    id: u32,
+    report: &Report,
+) -> Result<Payout, Error> {
+    let mut book = store::book(env, &report.book)?;
+    let person = unburied(&book, report.person)?;
+    if totals.active == 0 {
+        return Err(Error::NothingToPay);
+    }
+    let members = totals.active;
+    let amount = rules.stamp * members as i128;
+    let director = report.director_fee.min(amount);
+
+    totals.funerals += 1;
+    totals.stamps -= members as u64;
+    totals.unsent += amount;
+    let mut turn = store::turn(env, totals.funerals);
+    turn.paid_at = env.ledger().timestamp();
+    totals.active -= turn.last_stamps;
+    store::save(env, &Key::Turn(totals.funerals), &turn);
+
+    book.people.set(
+        report.person,
+        Person {
+            buried: true,
+            ..person
+        },
+    );
+    if report.person == 0 {
+        // The holder has died. The stamps they left belong to the family.
+        book.owner = report.family.clone();
+    }
+    store::save(env, &Key::Book(report.book.clone()), &book);
+    Paid {
+        claim: id,
+        funeral: totals.funerals,
+        members,
+        amount,
+    }
+    .publish(env);
+    Ok(Payout {
+        funeral: totals.funerals,
+        members,
+        director: Due {
+            amount: director,
+            sent: director == 0,
+        },
+        family: Due {
+            amount: amount - director,
+            sent: amount == director,
+        },
+    })
+}
+
+/// Sends one share. If the account cannot receive it, the share stays due, so
+/// one closed account never holds back the other payment.
+fn send(env: &Env, rules: &Rules, totals: &mut Totals, due: &mut Due, to: &Address) {
+    if due.sent {
+        return;
+    }
+    let token = TokenClient::new(env, &rules.token);
+    let sent = token.try_transfer(&env.current_contract_address(), to, &due.amount);
+    if matches!(sent, Ok(Ok(()))) {
+        due.sent = true;
+        totals.unsent -= due.amount;
+    }
+}
+
+fn unburied(book: &Book, index: u32) -> Result<Person, Error> {
+    let person = book.people.get(index).ok_or(Error::NoPerson)?;
+    if person.buried {
+        return Err(Error::AlreadyPaid);
+    }
+    Ok(person)
+}
+
+/// The person must have been covered on the day they died, even if the book
+/// has run out since.
+fn check_cover(env: &Env, totals: &Totals, book: &Book, person: &Person, died: u64) -> Result<(), Error> {
+    if died > env.ledger().timestamp() {
+        return Err(Error::BadDate);
+    }
+    if died < person.since + store::rules(env).waiting {
+        return Err(Error::StillWaiting);
+    }
+    let empty = books::stamps_left(totals, book) == 0;
+    if empty && died >= store::turn(env, book.until).paid_at {
+        return Err(Error::BookEmpty);
+    }
+    Ok(())
+}
