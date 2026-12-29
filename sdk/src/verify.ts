@@ -2,10 +2,8 @@
  * Recounts a society from the ledger, book by book. It uses nothing that an
  * officer says and sends no transactions.
  */
-import { bytesToHex } from '@noble/hashes/utils.js';
-import { xdr } from '@stellar/stellar-sdk';
-import { Server } from '@stellar/stellar-sdk/rpc';
 import { formatAmount } from './amount.ts';
+import { codeHash } from './code.ts';
 import { assetOf, balanceOf } from './dollars.ts';
 import type { Network } from './network.ts';
 import { Society, stampsLeft, type Payout } from './society.ts';
@@ -33,7 +31,7 @@ export async function verifySociety(network: Network, id: string, code: string):
   const payouts: Payout[] = [];
   let approved = true;
   let buried = true;
-  for (const { stage, approvals, objections, report } of claims) {
+  for (const { stage, approvals, objections, report } of claims.values()) {
     if (stage.tag !== 'Paid') continue;
     payouts.push(stage.values[0]);
     approved &&= new Set(approvals).size >= rules.approvals && objections.length < rules.objections;
@@ -61,7 +59,8 @@ export async function verifySociety(network: Network, id: string, code: string):
     },
     {
       claim: 'The society holds the money for every unused stamp',
-      ok: held === owed + waiting && waiting === totals.unsent,
+      // Anyone can send money to a contract, so it may hold more than it owes.
+      ok: held >= owed + waiting && waiting === totals.unsent,
       detail: `holds ${formatAmount(held)}, owes ${formatAmount(owed + waiting)}`,
     },
     {
@@ -80,19 +79,4 @@ export async function verifySociety(network: Network, id: string, code: string):
       detail: payouts.map(({ members }) => `${members} x ${formatAmount(rules.stamp)}`).join(', ') || 'none yet',
     },
   ];
-}
-
-/** The hash of the Wasm a contract runs. */
-export async function codeHash(network: Network, contract: string): Promise<string> {
-  const entry = await new Server(network.rpcUrl).getContractData(
-    contract,
-    xdr.ScVal.scvLedgerKeyContractInstance(),
-  );
-  if (entry.val.type !== 'contractData' || entry.val.value.val.type !== 'scvContractInstance') {
-    throw new Error(`${contract} is not a contract`);
-  }
-  const { executable } = entry.val.value.val.value;
-  return executable.type === 'contractExecutableWasm'
-    ? bytesToHex(executable.value.toBytes?.() ?? executable.value)
-    : executable.type;
 }

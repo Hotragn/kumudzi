@@ -8,26 +8,40 @@ use crate::types::{Book, Error, Key, Person, Totals};
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
 
+/// Records one officer's consent. An address may join once as many officers
+/// have admitted it as are needed to approve a claim.
 pub fn admit(env: &Env, officer: &Address, members: Vec<Address>) -> Result<(), Error> {
     if !store::officers(env).contains(officer) {
         return Err(Error::NotOfficer);
     }
     for member in members {
-        store::save(env, &Key::Admitted(member), &true);
+        let key = Key::Admitted(member);
+        let mut admitted_by = store::votes(env, &key);
+        if !admitted_by.contains(officer) {
+            admitted_by.push_back(officer.clone());
+            store::save(env, &key, &admitted_by);
+        }
     }
     Ok(())
 }
 
-pub fn can_join(env: &Env, member: &Address) -> bool {
-    let admitted = env.storage().persistent().has(&Key::Admitted(member.clone()));
-    (admitted || store::officers(env).contains(member)) && store::book(env, member).is_err()
+/// How many more officers have to admit this address before it can join.
+pub fn admissions_needed(env: &Env, member: &Address) -> u32 {
+    let officers = store::officers(env);
+    if officers.contains(member) {
+        return 0;
+    }
+    let admitted_by = store::votes(env, &Key::Admitted(member.clone()));
+    store::rules(env)
+        .approvals
+        .saturating_sub(store::standing(&officers, &admitted_by))
 }
 
 pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) -> Result<Book, Error> {
     if store::book(env, member).is_ok() {
         return Err(Error::AlreadyMember);
     }
-    if !can_join(env, member) {
+    if admissions_needed(env, member) > 0 {
         return Err(Error::NotAdmitted);
     }
     env.storage().persistent().remove(&Key::Admitted(member.clone()));
@@ -39,6 +53,9 @@ pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) ->
         owner: member.clone(),
         from: totals.funerals,
         until: totals.funerals,
+        resumed: env.ledger().timestamp(),
+        emptied: 0,
+        lapsed: 0,
         people: Vec::new(env),
     };
     for seal in seals {
@@ -66,15 +83,8 @@ pub fn buy(env: &Env, payer: &Address, id: &Address, stamps: u32) -> Result<Book
     let mut book = store::book(env, id)?;
     let mut totals = store::totals(env);
     deposit(env, payer, stamps)?;
-    if book.until < totals.funerals {
-        // The book gave nothing to at least one funeral, so waiting starts again.
-        let now = env.ledger().timestamp();
-        for i in 0..book.people.len() {
-            let person = book.people.get_unchecked(i);
-            book.people.set(i, Person { since: now, ..person });
-        }
-        book.from = totals.funerals;
-        book.until = totals.funerals;
+    if stamps_left(&totals, &book) == 0 {
+        resume(env, &totals, &mut book);
     }
     move_end(env, &mut totals, &mut book, stamps as i64);
     save(env, &totals, id, &book);
@@ -97,6 +107,9 @@ pub fn cash_in(env: &Env, owner: &Address, id: &Address, stamps: u32) -> Result<
         return Err(Error::NotEnoughStamps);
     }
     move_end(env, &mut totals, &mut book, -(stamps as i64));
+    if stamps_left(&totals, &book) == 0 {
+        book.emptied = env.ledger().timestamp();
+    }
     save(env, &totals, id, &book);
     CashedIn {
         book: id.clone(),
@@ -131,6 +144,37 @@ pub fn stamps_left(totals: &Totals, book: &Book) -> u32 {
     book.until.saturating_sub(totals.funerals)
 }
 
+/// When the stamps of an empty book stopped counting.
+pub fn ended(env: &Env, book: &Book) -> u64 {
+    if book.emptied > 0 {
+        return book.emptied;
+    }
+    store::turn(env, book.until).paid_at
+}
+
+/// Starts a new stretch of cover in an empty book. The one that ended is kept,
+/// so that a death during it can still be reported.
+fn resume(env: &Env, totals: &Totals, book: &mut Book) {
+    let now = env.ledger().timestamp();
+    // Someone who gave to every funeral so far does not have to wait again.
+    let gave_to_all = book.emptied == 0 && book.until == totals.funerals;
+    book.lapsed = ended(env, book);
+    for i in 0..book.people.len() {
+        let mut person = book.people.get_unchecked(i);
+        person.earlier = Some(person.since);
+        if !gave_to_all {
+            person.since = now;
+        }
+        book.people.set(i, person);
+    }
+    if !gave_to_all {
+        book.from = totals.funerals;
+    }
+    book.until = totals.funerals;
+    book.resumed = now;
+    book.emptied = 0;
+}
+
 fn cover(env: &Env, book: &mut Book, seal: BytesN<32>) -> Result<(), Error> {
     if book.people.len() == MAX_PEOPLE {
         return Err(Error::BadPeople);
@@ -141,6 +185,8 @@ fn cover(env: &Env, book: &mut Book, seal: BytesN<32>) -> Result<(), Error> {
     book.people.push_back(Person {
         seal,
         since: env.ledger().timestamp(),
+        earlier: None,
+        reports: 0,
         buried: false,
     });
     Ok(())

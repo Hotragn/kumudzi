@@ -1,6 +1,7 @@
 /** Everything a member can do with a book: open it, fill it, use it. */
 import {
   TESTNET,
+  balanceOf,
   exchange,
   newPerson,
   quote,
@@ -9,7 +10,6 @@ import {
   yourMother,
   yourself,
   type Book,
-  type PersonDetails,
   type Practice,
   type Quote,
   type Society,
@@ -96,14 +96,17 @@ export function JoinForm({ society, snapshot, me, practice }: DeskProps) {
   );
 }
 
-/** What a visitor sees before an officer has admitted them. */
-export function AskToJoin({ society, me }: DeskProps) {
+/** What a visitor sees before the officers have admitted them. */
+export function AskToJoin({ society, me, needed }: DeskProps & { needed: number }) {
   const [copied, setCopied] = useState(false);
   const link = `${location.origin}${location.pathname}#/s/${society.id}/admit-${me.signer.address}`;
   return (
     <div className="card">
-      <h3>Ask an officer to admit you</h3>
-      <p>Send this link to an officer of the society. When they admit you, this page lets you open your book.</p>
+      <h3>Ask the officers to admit you</h3>
+      <p>
+        Send this link to {count(needed, 'officer')} of the society. When they have admitted you, this page lets you open
+        your book.
+      </p>
       <button
         type="button"
         onClick={async () => {
@@ -117,7 +120,7 @@ export function AskToJoin({ society, me }: DeskProps) {
   );
 }
 
-export function AdmitForm({ society, me, asking }: DeskProps & { asking: string }) {
+export function AdmitForm({ society, snapshot, me, asking }: DeskProps & { asking: string }) {
   const { busy, run } = useDesk();
   const [address, setAddress] = useState(asking);
   const [name, setNickname] = useState('');
@@ -126,7 +129,7 @@ export function AdmitForm({ society, me, asking }: DeskProps & { asking: string 
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const admitted = await run('Admitting the member', `${name} can now join`, () =>
+    const admitted = await run('Admitting the member', `You admitted ${name}`, () =>
       society.admit(me.signer, [address]),
     );
     if (admitted) {
@@ -140,6 +143,9 @@ export function AdmitForm({ society, me, asking }: DeskProps & { asking: string 
   return (
     <details className="admit" open={!!asking}>
       <summary>Admit a new member</summary>
+      <p className="hint">
+        {count(snapshot.rules.approvals, 'officer')} must admit the same account before it can join.
+      </p>
       <form onSubmit={submit} key={admissions}>
         <div className="pair">
           <Field label="Their name" hint="Kept on this device" value={name} onChange={(event) => setNickname(event.target.value)} required pattern=".*\S.*" problem="Enter a name you will recognise." />
@@ -177,7 +183,9 @@ export function BuyForm({ society, snapshot, me, practice, book }: DeskProps & {
     await run('Buying stamps', `${count(stamps, 'stamp')} added to the book`, async () => {
       if (paysInPounds) {
         if (!rate) throw new Error('Nobody is changing pounds for dollars right now');
-        await exchange(TESTNET, me.signer, pound!, asset, price, rate);
+        // Dollars from an exchange whose purchase then failed are used first.
+        const held = await balanceOf(TESTNET, asset, me.signer.address);
+        if (held < price) await exchange(TESTNET, me.signer, pound!, asset, price, rate);
       }
       return society.buyStamps(me.signer, book, stamps);
     });
@@ -209,7 +217,7 @@ export function BuyForm({ society, snapshot, me, practice, book }: DeskProps & {
   );
 }
 
-export function BookActions(props: DeskProps & { book: Book; id: string; people: PersonDetails[] }) {
+export function BookActions(props: DeskProps & { book: Book; id: string }) {
   const { society, snapshot, me, book, id } = props;
   const { busy, run } = useDesk();
   const [cash, setCash] = useState(1);

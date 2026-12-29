@@ -89,7 +89,7 @@ fn a_new_relative_has_their_own_waiting_period() {
 }
 
 #[test]
-fn only_people_an_officer_admitted_can_join() {
+fn only_people_two_officers_admitted_can_join() {
     let w = World::new();
     let (stranger, officer) = (w.someone(), &w.officers[1]);
     let seals = vec![&w.env, w.seal(1)];
@@ -103,10 +103,17 @@ fn only_people_an_officer_admitted_can_join() {
     let own = w.society.try_admit(&stranger, &vec![&w.env, stranger.clone()]);
     assert_eq!(own, Err(Ok(Error::NotOfficer)));
 
-    w.admit(&stranger);
-    assert!(w.society.can_join(&stranger));
+    // One officer is not enough, however often they try.
+    for _ in 0..2 {
+        w.society.admit(&w.officers[0], &vec![&w.env, stranger.clone()]);
+    }
+    assert_eq!(w.society.admissions_needed(&stranger), 1);
+    assert_eq!(
+        w.society.try_join(&stranger, &1, &seals),
+        Err(Ok(Error::NotAdmitted))
+    );
+    w.society.admit(&w.officers[1], &vec![&w.env, stranger.clone()]);
     w.society.join(&stranger, &1, &seals);
-    assert!(!w.society.can_join(&stranger));
     // Officers belong to the society from the start.
     w.society.join(officer, &1, &seals);
 }
@@ -142,4 +149,47 @@ fn the_roster_continues_on_a_new_page() {
     assert_eq!(w.society.roster(&0).len(), 100);
     assert_eq!(w.society.roster(&1).len(), 1);
     assert_eq!(w.society.roster(&2).len(), 0);
+}
+
+#[test]
+fn an_empty_book_cannot_be_filled_after_a_death() {
+    let w = World::new();
+    let member = w.member(2);
+    w.wait(WAITING);
+    w.society.cash_in(&member, &member, &2);
+    w.wait(10);
+    let death = w.death(&member, 1);
+    w.wait(10);
+    w.society.buy_stamps(&member, &member, &1);
+    let late = w.society.try_report(&member, &death);
+    assert_eq!(late, Err(Ok(Error::StillWaiting)));
+}
+
+#[test]
+fn a_death_between_the_last_stamp_and_the_next_does_not_count() {
+    let w = World::new();
+    let (short, long) = (w.member(1), w.member(5));
+    w.wait(WAITING);
+    w.funeral(&long, 1);
+    w.wait(10);
+    let death = w.death(&short, 1);
+    w.wait(10);
+    // No waiting period, because this book gave to every funeral so far.
+    w.society.buy_stamps(&short, &short, &1);
+    let gap = w.society.try_report(&short, &death);
+    assert_eq!(gap, Err(Ok(Error::BookEmpty)));
+    w.society.report(&short, &w.death(&short, 1));
+}
+
+#[test]
+fn filling_an_empty_book_does_not_erase_the_cover_before() {
+    let w = World::new();
+    let (short, long) = (w.member(1), w.member(5));
+    w.wait(WAITING);
+    let covered = w.death(&short, 1);
+    w.funeral(&long, 1);
+    w.funeral(&long, 0);
+    // Somebody else tops up the book before the family reports the death.
+    w.society.buy_stamps(&long, &short, &1);
+    w.society.report(&short, &covered);
 }

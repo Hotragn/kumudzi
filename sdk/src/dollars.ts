@@ -13,7 +13,7 @@ import {
 import { Api } from '@stellar/stellar-sdk/rpc';
 import { formatAmount, parseAmount } from './amount.ts';
 import type { Network } from './network.ts';
-import { RoomyServer, pause, submit } from './rpc.ts';
+import { RoomyServer, pause, submitOrFail } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
 const plain = (value: bigint) => formatAmount(value, 7).replaceAll(',', '');
@@ -75,14 +75,14 @@ export async function openPracticeBank(
   );
   const tx = builder.build();
   tx.sign(bank, ...holders.map(({ key }) => key));
-  const { txHash } = await submit(server, tx);
+  const { txHash } = await submitOrFail(server, tx);
 
   const contract = (await transaction(network, server, bank.publicKey()))
     .addOperation(Operation.createStellarAssetContract({ asset: dollar }))
     .build();
   const ready = await server.prepareTransaction(contract);
   ready.sign(bank);
-  await submit(server, ready);
+  await submitOrFail(server, ready);
   return { dollar, pound, token: dollar.contractId(network.passphrase), hash: txHash };
 }
 
@@ -143,7 +143,7 @@ export async function exchange(
     )
     .build();
   const signed = await signer.sign(tx.toXDR(), network.passphrase);
-  const result = await submit(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
+  const result = await submitOrFail(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
   return result.txHash;
 }
 
@@ -196,6 +196,6 @@ export async function allowAsset(network: Network, signer: Signer, asset: Asset)
     .addOperation(Operation.changeTrust({ asset }))
     .build();
   const signed = await signer.sign(tx.toXDR(), network.passphrase);
-  const result = await submit(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
+  const result = await submitOrFail(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
   return result.txHash;
 }

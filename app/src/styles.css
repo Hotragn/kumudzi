@@ -727,6 +727,24 @@ fieldset > .quiet {
   font-variant-numeric: tabular-nums;
 }
 
+.claim dd.address {
+  grid-column: 1 / -1;
+  margin-top: -0.6rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.papers summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.papers .match {
+  color: var(--good);
+  font-weight: 650;
+}
+
 .claim dd small {
   font-weight: 400;
 }

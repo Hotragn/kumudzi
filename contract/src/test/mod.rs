@@ -65,8 +65,9 @@ impl World {
     }
 
     pub fn admit(&self, member: &Address) {
-        self.society
-            .admit(&self.officers[0], &vec![&self.env, member.clone()]);
+        for officer in &self.officers[..2] {
+            self.society.admit(officer, &vec![&self.env, member.clone()]);
+        }
     }
 
     /// A member covering themselves (seal 1) and one relative (seal 2).

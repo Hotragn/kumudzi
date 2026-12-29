@@ -1,6 +1,7 @@
 import {
   Society,
   TESTNET,
+  UnknownOutcomeError,
   assetOf,
   ledgerTime,
   type Book,
@@ -16,7 +17,7 @@ export interface Snapshot {
   officers: string[];
   totals: Totals;
   books: Map<string, Book>;
-  claims: Claim[];
+  claims: Map<number, Claim>;
   asset: Asset;
 }
 
@@ -33,6 +34,7 @@ export function useSociety(id: string) {
   const refresh = useCallback(async () => {
     const turn = ++started.current;
     try {
+      await society.checkCode();
       const [rules, officers, totals] = await Promise.all([society.rules(), society.officers(), society.totals()]);
       const [roster, claims, asset] = await Promise.all([
         society.roster(totals.books),
@@ -87,7 +89,7 @@ export function messageOf(cause: unknown): string {
   if (/trustline|balance is not sufficient|resulting balance|insufficient/i.test(text)) {
     return 'This account does not have enough money for that.';
   }
-  if (/Waited \d+ seconds/.test(text)) {
+  if (cause instanceof UnknownOutcomeError) {
     return 'The network has not confirmed this yet. Check the page before you try again, because it may still go through.';
   }
   if (/Failed to fetch|NetworkError|Load failed/i.test(text)) {

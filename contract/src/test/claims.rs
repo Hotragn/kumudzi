@@ -140,6 +140,60 @@ fn members_can_stop_a_claim_the_officers_approved() {
 }
 
 #[test]
+fn objections_end_with_the_window() {
+    let w = World::new();
+    let members = [w.member(2), w.member(2)];
+    w.wait(WAITING);
+    let claim = w.society.report(&members[0], &w.death(&members[0], 1));
+    w.approve(claim);
+    w.wait(WINDOW);
+    let late = w.society.try_object(&members[1], &members[1], &claim);
+    assert_eq!(late, Err(Ok(Error::ClaimClosed)));
+}
+
+#[test]
+fn a_member_cannot_flood_the_society_with_reports() {
+    let w = World::new();
+    let member = w.member(2);
+    w.wait(WAITING);
+    let death = w.death(&member, 1);
+    for _ in 0..5 {
+        w.society.report(&member, &death);
+    }
+    let again = w.society.try_report(&member, &death);
+    assert_eq!(again, Err(Ok(Error::TooManyReports)));
+    w.society.report(&w.officers[0], &death);
+}
+
+#[test]
+fn the_society_cannot_be_named_as_the_family() {
+    let w = World::new();
+    let member = w.member(2);
+    w.wait(WAITING);
+    let report = Report {
+        family: w.society.address.clone(),
+        ..w.death(&member, 1)
+    };
+    let refused = w.society.try_report(&member, &report);
+    assert_eq!(refused, Err(Ok(Error::BadPayee)));
+}
+
+#[test]
+fn the_approval_of_a_former_officer_does_not_count() {
+    let w = World::new();
+    let member = w.member(2);
+    let new = w.someone();
+    let [a, b, c] = &w.officers[..] else { panic!() };
+    w.wait(WAITING);
+    let claim = w.society.report(&member, &w.death(&member, 1));
+    w.society.approve(c, &claim);
+    w.society.replace_officer(a, c, &new);
+    w.society.replace_officer(b, c, &new);
+    assert_eq!(w.society.approve(a, &claim).stage, Stage::Reported);
+    assert!(matches!(w.society.approve(b, &claim).stage, Stage::Approved(_)));
+}
+
+#[test]
 fn an_officer_cannot_approve_their_own_claim() {
     let w = World::new();
     let officer = &w.officers[0];

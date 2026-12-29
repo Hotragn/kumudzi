@@ -1,5 +1,5 @@
 import { signerOf } from '@kumudzi/sdk';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { identitiesFor, useDevice, type Identity } from '../device.ts';
 import { AdmitForm, AskToJoin, BookActions, BuyForm, JoinForm } from '../parts/BookDesk.tsx';
 import { Claims } from '../parts/Claims.tsx';
@@ -22,13 +22,13 @@ export function SocietyPage({ id, asking = '' }: { id: string; asking?: string }
   const practice = device.practices[id];
   const me = chosen ?? identitiesFor(id, device)[0];
 
-  // Asked again after every read, so the form appears once an officer admits them.
-  const [admitted, setAdmitted] = useState(false);
+  // Asked again after every read, so the form appears once the officers admit them.
+  const [needed, setNeeded] = useState<number>();
   const applicant = me?.signer.address;
   useEffect(() => {
     if (!applicant) return;
     let current = true;
-    society.canJoin(applicant).then((answer) => current && setAdmitted(answer), () => {});
+    society.admissionsNeeded(applicant).then((answer) => current && setNeeded(answer), () => {});
     return () => {
       current = false;
     };
@@ -48,10 +48,9 @@ export function SocietyPage({ id, asking = '' }: { id: string; asking?: string }
   const you = practice?.actors.find(({ role }) => role === 'you');
   const youAddress = you && signerOf(you).address;
   // A relative abroad sees the book they are helping with.
-  const myBook =
-    me?.actor?.role === 'relative' && youAddress
-      ? ([youAddress, books.get(youAddress)] as const)
-      : [...books].find(([, book]) => book.owner === address);
+  const isRelative = me?.actor?.role === 'relative';
+  // Someone can own two books after a relative who had one has died.
+  const myBooks = [...books].filter(([book, { owner }]) => (isRelative ? book === youAddress : owner === address));
   const isOfficer = !!address && officers.includes(address);
   const props = me && { society, snapshot, me, practice };
   const choose = (next: Identity) => {
@@ -90,40 +89,44 @@ export function SocietyPage({ id, asking = '' }: { id: string; asking?: string }
 
         <div className="columns">
           <section aria-labelledby="book-title">
-            <h2 id="book-title">{me?.actor?.role === 'relative' ? "Grace's book" : 'Your book'}</h2>
+            <h2 id="book-title">{isRelative ? "Grace's book" : 'Your book'}</h2>
             {!props ? (
               <p className="empty">Create a test account or connect a wallet to join this society.</p>
-            ) : !myBook?.[1] ? (
-              me.actor?.role === 'relative' ? (
+            ) : myBooks.length === 0 ? (
+              isRelative ? (
                 <p className="empty">Grace has not opened her book yet.</p>
+              ) : needed === 0 ? (
+                <JoinForm key={address} {...props} />
               ) : (
-                admitted ? <JoinForm key={address} {...props} /> : <AskToJoin {...props} />
+                needed !== undefined && <AskToJoin {...props} needed={needed} />
               )
             ) : (
-              <>
-                <Passbook
-                  yours={me.actor?.role !== 'relative'}
-                  title={device.names[myBook[0]] ?? me.name}
-                  book={myBook[1]}
-                  rules={rules}
-                  totals={totals}
-                  asset={asset}
-                  people={device.people}
-                  now={now}
-                />
-                {me.actor?.role === 'relative' ? (
-                  <BuyForm {...props} book={myBook[0]} />
-                ) : (
-                  <>
-                    <BookActions key={address} {...props} id={myBook[0]} book={myBook[1]} people={device.people} />
-                    {reporting !== myBook[0] && (
-                      <button className="secondary" onClick={() => setReporting(myBook[0])}>
-                        Report a death
-                      </button>
-                    )}
-                  </>
-                )}
-              </>
+              myBooks.map(([bookId, book]) => (
+                <Fragment key={bookId}>
+                  <Passbook
+                    yours={!isRelative}
+                    title={device.names[bookId] ?? 'Your book'}
+                    book={book}
+                    rules={rules}
+                    totals={totals}
+                    asset={asset}
+                    people={device.people}
+                    now={now}
+                  />
+                  {isRelative ? (
+                    <BuyForm {...props} book={bookId} />
+                  ) : (
+                    <>
+                      <BookActions key={address} {...props} id={bookId} book={book} />
+                      {reporting !== bookId && (
+                        <button className="secondary" onClick={() => setReporting(bookId)}>
+                          Report a death
+                        </button>
+                      )}
+                    </>
+                  )}
+                </Fragment>
+              ))
             )}
             {props && reporting && reportBook && (
               <ReportForm key={reporting + address} {...props} id={reporting} book={reportBook} onDone={() => setReporting(undefined)} />

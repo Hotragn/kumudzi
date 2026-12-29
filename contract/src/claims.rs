@@ -6,17 +6,33 @@ use crate::events::{Approved, Objected, OfficerReplaced, Paid, Reported};
 use crate::store;
 use crate::types::{Book, Claim, Due, Error, Key, Payout, Person, Report, Rules, Stage, Totals};
 
+/// A member's own reports of one death. Officers can report again after that.
+const MAX_REPORTS: u32 = 5;
+
 pub fn report(env: &Env, reporter: &Address, report: Report) -> Result<u32, Error> {
-    let book = store::book(env, &report.book)?;
-    if book.owner != *reporter && !store::officers(env).contains(reporter) {
+    let mut book = store::book(env, &report.book)?;
+    let is_officer = store::officers(env).contains(reporter);
+    if book.owner != *reporter && !is_officer {
         return Err(Error::NotReporter);
     }
     if report.director_fee < 0 {
         return Err(Error::BadFee);
     }
-    let person = unburied(&book, report.person)?;
+    let society = env.current_contract_address();
+    if report.director == society || report.family == society {
+        return Err(Error::BadPayee);
+    }
+    let mut person = unburied(&book, report.person)?;
     let mut totals = store::totals(env);
     check_cover(env, &totals, &book, &person, report.died)?;
+    if !is_officer {
+        if person.reports == MAX_REPORTS {
+            return Err(Error::TooManyReports);
+        }
+        person.reports += 1;
+        book.people.set(report.person, person);
+        store::save(env, &Key::Book(report.book.clone()), &book);
+    }
 
     let id = totals.claims;
     totals.claims += 1;
@@ -39,7 +55,8 @@ pub fn report(env: &Env, reporter: &Address, report: Report) -> Result<u32, Erro
 
 pub fn approve(env: &Env, officer: &Address, id: u32) -> Result<Claim, Error> {
     let mut claim = store::claim(env, id)?;
-    if !store::officers(env).contains(officer) {
+    let officers = store::officers(env);
+    if !officers.contains(officer) {
         return Err(Error::NotOfficer);
     }
     if claim.stage != Stage::Reported {
@@ -54,7 +71,7 @@ pub fn approve(env: &Env, officer: &Address, id: u32) -> Result<Claim, Error> {
         return Err(Error::AlreadyAnswered);
     }
     claim.approvals.push_back(officer.clone());
-    if claim.approvals.len() >= store::rules(env).approvals {
+    if store::standing(&officers, &claim.approvals) >= store::rules(env).approvals {
         claim.stage = Stage::Approved(env.ledger().timestamp());
     }
     store::save(env, &Key::Claim(id), &claim);
@@ -68,12 +85,17 @@ pub fn approve(env: &Env, officer: &Address, id: u32) -> Result<Claim, Error> {
 
 pub fn object(env: &Env, owner: &Address, book_id: &Address, id: u32) -> Result<Claim, Error> {
     let mut claim = store::claim(env, id)?;
-    if !matches!(claim.stage, Stage::Reported | Stage::Approved(_)) {
+    let rules = store::rules(env);
+    let now = env.ledger().timestamp();
+    let open = match claim.stage {
+        Stage::Reported => true,
+        Stage::Approved(at) => now < at + rules.window,
+        Stage::Stopped | Stage::Paid(_) => false,
+    };
+    if !open {
         return Err(Error::ClaimClosed);
     }
-    let rules = store::rules(env);
     let book = books::owned(env, owner, book_id)?;
-    let now = env.ledger().timestamp();
     let waited = book
         .people
         .iter()
@@ -138,8 +160,7 @@ pub fn replace_officer(env: &Env, officer: &Address, old: Address, new: Address)
     }
     votes.push_back(officer.clone());
     // Votes from people who have since left office do not count.
-    let standing = votes.iter().filter(|voter| officers.contains(voter)).count() as u32;
-    if standing < store::rules(env).approvals {
+    if store::standing(&officers, &votes) < store::rules(env).approvals {
         store::save(env, &key, &votes);
         return Ok(false);
     }
@@ -231,16 +252,21 @@ fn unburied(book: &Book, index: u32) -> Result<Person, Error> {
 }
 
 /// The person must have been covered on the day they died, even if the book
-/// has run out since.
+/// has run out or been filled again since.
 fn check_cover(env: &Env, totals: &Totals, book: &Book, person: &Person, died: u64) -> Result<(), Error> {
     if died > env.ledger().timestamp() {
         return Err(Error::BadDate);
     }
-    if died < person.since + store::rules(env).waiting {
+    let waiting = store::rules(env).waiting;
+    let earlier = person.earlier.is_some_and(|since| died >= since + waiting);
+    if earlier && died < book.lapsed {
+        return Ok(());
+    }
+    if died < person.since + waiting {
         return Err(Error::StillWaiting);
     }
     let empty = books::stamps_left(totals, book) == 0;
-    if empty && died >= store::turn(env, book.until).paid_at {
+    if died < book.resumed || (empty && died >= books::ended(env, book)) {
         return Err(Error::BookEmpty);
     }
     Ok(())

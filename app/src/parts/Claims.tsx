@@ -1,19 +1,30 @@
-import { stampsLeft, type Claim, type Due } from '@kumudzi/sdk';
+import { explorer, paperHash, stampsLeft, type Claim, type Due } from '@kumudzi/sdk';
 import { useState } from 'react';
 import { detailsLink, findPerson, useDevice } from '../device.ts';
 import { calendarDay, count, day, money, short, span } from '../words.ts';
 import type { DeskProps } from './BookDesk.tsx';
 import { useDesk } from './Desk.tsx';
+import { Field } from './Field.tsx';
+
+const PAGE = 20;
 
 export function Claims(props: DeskProps & { now: number }) {
-  const { claims } = props.snapshot;
+  const [shown, setShown] = useState(PAGE);
+  const claims = [...props.snapshot.claims].reverse();
   if (claims.length === 0) return <p className="empty">No deaths have been reported in this society.</p>;
   return (
-    <ol className="claims" reversed>
-      {claims
-        .map((claim, id) => <ClaimCard key={id} {...props} claim={claim} id={id} />)
-        .reverse()}
-    </ol>
+    <>
+      <ol className="claims" reversed>
+        {claims.slice(0, shown).map(([id, claim]) => (
+          <ClaimCard key={id} {...props} claim={claim} id={id} />
+        ))}
+      </ol>
+      {claims.length > shown && (
+        <button className="quiet" onClick={() => setShown(shown + PAGE)}>
+          Show older reports
+        </button>
+      )}
+    </>
   );
 }
 
@@ -30,8 +41,8 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
   const person = seal && findPerson(people, seal);
   const address = me.signer.address;
   const closes = stage.tag === 'Approved' ? Number(stage.values[0] + rules.window) : 0;
-  const open = stage.tag === 'Reported' || stage.tag === 'Approved';
-  const alreadyPaid = open && book?.people[report.person]?.buried;
+  const open = stage.tag === 'Reported' || (stage.tag === 'Approved' && now < closes);
+  const alreadyPaid = stage.tag !== 'Paid' && book?.people[report.person]?.buried;
 
   const mine = [...books].find(([, candidate]) => candidate.owner === address);
   const waited = mine?.[1].people.some(({ since }) => Number(since + rules.waiting) <= now);
@@ -41,6 +52,10 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
   const canApprove = stage.tag === 'Reported' && officers.includes(address) && !approvals.includes(address) && !own;
   const canPay = stage.tag === 'Approved' && now >= closes && !alreadyPaid;
   const unsent = stage.tag === 'Paid' && (!stage.values[0].director.sent || !stage.values[0].family.sent);
+
+  const paid = stage.tag === 'Paid' ? stage.values[0] : undefined;
+  const ready = rules.stamp * BigInt(totals.active);
+  const toDirector = report.director_fee < ready ? report.director_fee : ready;
 
   const status = alreadyPaid
     ? 'Paid through another report'
@@ -77,21 +92,10 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
             <small>{rules.objections} would stop it</small>
           </dd>
         </div>
-        {stage.tag === 'Paid' ? (
-          <>
-            <Share label={nameOf(report.director)} due={stage.values[0].director} />
-            <Share label={nameOf(report.family)} due={stage.values[0].family} />
-          </>
-        ) : (
-          <div>
-            <dt>Funeral director</dt>
-            <dd>
-              {money(report.director_fee, asset)}
-              <small>{nameOf(report.director)}, the rest to the family</small>
-            </dd>
-          </div>
-        )}
+        <Payee label="Funeral director" address={report.director} due={paid?.director} expected={toDirector} />
+        <Payee label="Family" address={report.family} due={paid?.family} expected={ready - toDirector} />
       </dl>
+      <Papers expected={report.papers} />
       {stage.tag === 'Paid' && (
         <p className="facts">
           Funeral {stage.values[0].funeral}. {count(stage.values[0].members, 'member')} gave one stamp each.
@@ -145,15 +149,51 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
     </li>
   );
 
-  function Share({ label, due }: { label: string; due: Due }) {
+  function Payee({ label, address, due, expected }: { label: string; address: string; due?: Due; expected: bigint }) {
+    const note = !due ? 'if paid today' : due.sent ? 'received' : 'the account could not receive it yet';
     return (
       <div>
-        <dt>{label}</dt>
+        <dt>
+          {label}
+          {names[address] && <small>{names[address]}</small>}
+        </dt>
         <dd>
-          {money(due.amount, asset)}
-          <small>{due.sent ? 'received' : 'the account could not receive it yet'}</small>
+          {money(due?.amount ?? expected, asset)}
+          <small>{note}</small>
+        </dd>
+        <dd className="address">
+          <a href={explorer(address.startsWith('C') ? 'contract' : 'account', address)} target="_blank" rel="noreferrer">
+            {address}
+          </a>
         </dd>
       </div>
     );
   }
+}
+
+/** Lets an officer check that they hold the same file the family reported with. */
+function Papers({ expected }: { expected: Uint8Array }) {
+  const [same, setSame] = useState<boolean>();
+
+  async function compare(file?: File) {
+    if (!file) return setSame(undefined);
+    const hash = paperHash(new Uint8Array(await file.arrayBuffer()));
+    setSame(hash.every((byte, i) => byte === expected[i]));
+  }
+
+  return (
+    <details className="papers">
+      <summary>Compare the papers you were sent</summary>
+      <Field
+        label="Death certificate or burial order"
+        hint="The file is not uploaded"
+        type="file"
+        onChange={(event) => void compare(event.target.files?.[0])}
+      />
+      <p role="status" className={same ? 'match' : 'problem shown'}>
+        {same === true && 'This is the file the family reported with.'}
+        {same === false && 'This is a different file from the one the family reported with.'}
+      </p>
+    </details>
+  );
 }

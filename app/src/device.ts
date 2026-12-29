@@ -4,6 +4,7 @@
  */
 import {
   addressOf,
+  isPerson,
   keySigner,
   matches,
   type Actor,
@@ -66,8 +67,8 @@ export const setName = (address: string, name: string) =>
   change({ names: { ...device.names, [address]: name } });
 
 export function rememberPeople(people: PersonDetails[]) {
-  const known = new Set(device.people.map(({ salt }) => salt));
-  change({ people: [...device.people, ...people.filter(({ salt }) => !known.has(salt))] });
+  const known = new Set(device.people.map((person) => JSON.stringify(person)));
+  change({ people: [...device.people, ...people.filter((person) => !known.has(JSON.stringify(person)))] });
 }
 
 export const findPerson = (people: PersonDetails[], seal: Uint8Array) =>
@@ -80,13 +81,11 @@ export function detailsLink(society: string, person: PersonDetails): string {
   return `${location.origin}${location.pathname}#/s/${society}/${safe}`;
 }
 
-export function acceptDetails(_society: string, packed: string) {
+export function acceptDetails(packed: string) {
   try {
     const bytes = Uint8Array.from(atob(packed.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
-    const { name, born, salt } = JSON.parse(new TextDecoder().decode(bytes)) as PersonDetails;
-    if ([name, born, salt].every((part) => typeof part === 'string') && /^[0-9a-f]{32}$/.test(salt)) {
-      rememberPeople([{ name, born, salt }]);
-    }
+    const details: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (isPerson(details)) rememberPeople([{ name: details.name, born: details.born, salt: details.salt }]);
   } catch {
     // Not a details link. The society page still opens.
   }

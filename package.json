@@ -6,8 +6,8 @@
   "engines": { "node": ">=22.12" },
   "workspaces": ["sdk", "app"],
   "scripts": {
-    "app": "npm run dev --workspace app",
-    "build": "npm run build --workspace app",
+    "start": "npm run dev --workspace app",
+    "build": "npm run typecheck && npm run build --workspace app",
     "demo": "tsx sdk/src/cli/demo.ts",
     "thousand": "tsx sdk/src/cli/thousand.ts",
     "verify": "tsx sdk/src/cli/verify.ts",

@@ -99,9 +99,10 @@ export async function openPractice(network: Network, say: (note: Note) => void):
   say({ text: `Founded ${PRACTICE.name} with three officers`, hash: founded.hash });
 
   const joiners = actors.filter(({ role }) => role === 'member' || role === 'you');
-  const secretary = actors.find(({ role }) => role === 'officer')!;
-  const admitted = await society.admit(signerOf(secretary), joiners.map(addressOf));
-  say({ text: `${secretary.name} admitted the five members`, hash: admitted.hash });
+  for (const officer of actors.filter(({ role }) => role === 'officer').slice(0, PRACTICE.approvals)) {
+    const { hash } = await society.admit(signerOf(officer), joiners.map(addressOf));
+    say({ text: `${officer.name} admitted the new members`, hash });
+  }
 
   const people: Practice['people'] = {};
   await Promise.all(

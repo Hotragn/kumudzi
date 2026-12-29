@@ -14,16 +14,24 @@ export interface PersonDetails {
   salt: string;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function newPerson(name: string, born: string): PersonDetails {
   const clean = tidy(name);
   if (!clean) throw new Error('Enter a name');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(born)) throw new Error('Enter the birth date as YYYY-MM-DD');
+  if (!DATE.test(born)) throw new Error('Enter the birth date as YYYY-MM-DD');
   return { name: clean, born, salt: bytesToHex(randomBytes(16)) };
 }
 
 export function sealOf({ name, born, salt }: PersonDetails): Uint8Array {
   // The salt and the date have fixed lengths, so no two people pack the same way.
   return sha256(concatBytes(hexToBytes(salt), utf8ToBytes(born), utf8ToBytes(tidy(name))));
+}
+
+/** Whether these are usable details, for anything that comes from a link. */
+export function isPerson(value: unknown): value is PersonDetails {
+  const { name, born, salt } = (value ?? {}) as Record<string, unknown>;
+  return typeof name === 'string' && !!tidy(name) && DATE.test(String(born)) && /^[0-9a-f]{32}$/.test(String(salt));
 }
 
 export function matches(person: PersonDetails, seal: Uint8Array): boolean {

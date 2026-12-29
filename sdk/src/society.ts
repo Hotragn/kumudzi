@@ -3,6 +3,7 @@ import {
   Address,
   BASE_FEE,
   Operation,
+  Transaction,
   TransactionBuilder,
   nativeToScVal,
   scValToNative,
@@ -11,8 +12,9 @@ import {
 import { AssembledTransaction, Client, Spec } from '@stellar/stellar-sdk/contract';
 import { hexToBytes, randomBytes } from '@noble/hashes/utils.js';
 import contract from './interface.json' with { type: 'json' };
+import { codeHash } from './code.ts';
 import type { Network } from './network.ts';
-import { RoomyServer, pause, submit } from './rpc.ts';
+import { NotSentError, RoomyServer, pause, submit, submitOrFail } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
 export interface Rules {
@@ -41,6 +43,9 @@ export interface Person {
   seal: Uint8Array;
   /** Unix seconds. */
   since: bigint;
+  /** The same for the stretch of cover that ended at the book's `lapsed`. */
+  earlier: bigint | null;
+  reports: number;
   buried: boolean;
 }
 
@@ -49,6 +54,10 @@ export interface Book {
   /** Funerals already paid when this unbroken run of stamps began. */
   from: number;
   until: number;
+  /** Unix seconds: when the present stamps began to count. */
+  resumed: bigint;
+  emptied: bigint;
+  lapsed: bigint;
   people: Person[];
 }
 
@@ -93,18 +102,41 @@ export interface Sent<T> {
   value: T;
 }
 
-type Method = (args?: object) => Promise<AssembledTransaction<unknown>>;
+type Method = (args?: object, options?: { timeoutInSeconds: number }) => Promise<AssembledTransaction<unknown>>;
 
 const ATTEMPTS = 4;
+/** How long a signed transaction stays valid. */
+const TIME_LIMIT = 120;
 const ROSTER_PAGE = 100;
 const ENTRIES_PER_REQUEST = 200;
 const spec = new Spec(contract.society);
 
 export class Society {
+  private genuine?: Promise<void>;
+
   constructor(
     readonly network: Network,
     readonly id: string,
   ) {}
+
+  /**
+   * Refuses a contract that does not run the society code. A copy with one
+   * changed function could take everything a member signs for. A society cannot
+   * replace its own code, so one check is enough.
+   */
+  checkCode(): Promise<void> {
+    this.genuine ??= codeHash(this.network, this.id).then(
+      (code) => {
+        if (code !== this.network.code) throw new Error('This link does not lead to a Kumudzi society.');
+      },
+      (error) => {
+        // Ask again next time, because this may only be a bad connection.
+        this.genuine = undefined;
+        throw error;
+      },
+    );
+    return this.genuine;
+  }
 
   /** Creates a new society. Its rules can never be changed. */
   static async found(
@@ -130,22 +162,21 @@ export class Society {
       .build();
     const ready = await server.prepareTransaction(tx);
     const signed = await founder.sign(ready.toXDR(), network.passphrase);
-    const result = await submit(server, TransactionBuilder.fromXDR(signed, network.passphrase));
+    const result = await submitOrFail(
+      server,
+      TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction,
+    );
     const id = scValToNative(result.returnValue!) as string;
     return { hash: result.txHash, value: new Society(network, id) };
   }
 
   rules = () => this.read<Rules>('rules');
   officers = () => this.read<string[]>('officers');
-  canJoin = (member: string) => this.read<boolean>('can_join', { member });
+  /** How many more officers have to admit this address before it can join. */
+  admissionsNeeded = (member: string) => this.read<number>('admissions_needed', { member });
   totals = () => this.read<Totals>('totals');
   book = (book: string) => this.read<Book>('book', { book });
   claim = (claim: number) => this.read<Claim>('claim', { claim });
-
-  /** Every claim, oldest first. */
-  async claims(count: number): Promise<Claim[]> {
-    return Promise.all(Array.from({ length: count }, (_, id) => this.claim(id)));
-  }
 
   /** The address of every book, in the order they were opened. */
   async roster(count: number): Promise<string[]> {
@@ -153,28 +184,23 @@ export class Society {
     return (await Promise.all(pages.map((page) => this.read<string[]>('roster', { page })))).flat();
   }
 
-  /** Reads many books straight from the ledger, 200 at a time. */
+  /** Reads many books straight from the ledger. */
   async books(ids: string[]): Promise<Map<string, Book>> {
-    const server = new RoomyServer(this.network.rpcUrl);
-    const found = new Map<string, Book>();
-    for (let i = 0; i < ids.length; i += ENTRIES_PER_REQUEST) {
-      const keys = ids.slice(i, i + ENTRIES_PER_REQUEST).map((id) =>
-        xdr.LedgerKey.contractData(
-          new xdr.LedgerKeyContractData({
-            contract: new Address(this.id).toScAddress(),
-            key: xdr.ScVal.scvVec([nativeToScVal('Book', { type: 'symbol' }), new Address(id).toScVal()]),
-            durability: xdr.ContractDataDurability.persistent,
-          }),
-        ),
-      );
-      const { entries } = await server.getLedgerEntries(...keys);
-      for (const { val } of entries) {
-        const data = val.value as xdr.ContractDataEntry;
-        const [, id] = scValToNative(data.key) as [string, string];
-        found.set(id, scValToNative(data.val) as Book);
-      }
-    }
-    return found;
+    const entries = await this.entries(ids.map((id) => ['Book', new Address(id).toScVal()]));
+    return new Map(entries.map(([id, book]) => [id as string, book as Book]));
+  }
+
+  /** Every claim, by number. */
+  async claims(count: number): Promise<Map<number, Claim>> {
+    const ids = Array.from({ length: count }, (_, id) => id);
+    const entries = await this.entries(ids.map((id) => ['Claim', nativeToScVal(id, { type: 'u32' })]));
+    const found = entries.map(([id, raw]) => {
+      // The ledger holds an enum as a list: its name, then its values.
+      const claim = raw as Omit<Claim, 'stage'> & { stage: [string, ...unknown[]] };
+      const [tag, ...values] = claim.stage;
+      return [id as number, { ...claim, stage: { tag, values } as Stage }] as const;
+    });
+    return new Map(found.sort(([a], [b]) => a - b));
   }
 
   admit = (officer: Signer, members: string[]) =>
@@ -203,20 +229,44 @@ export class Society {
   }
 
   private async write<T>(signer: Signer, method: string, args?: object): Promise<Sent<T>> {
+    await this.checkCode();
     for (let attempt = 1; ; attempt++) {
       const tx = await this.call(method, args, signer);
       // Surfaces a contract error from the simulation before anything is signed.
       unwrap(tx.result);
-      const sent = await tx.signAndSend({ force: true });
-      const hash = sent.sendTransactionResponse?.hash;
-      if (sent.getTransactionResponse?.status === 'SUCCESS' && hash) {
-        return { hash, value: unwrap<T>(sent.result) };
+      await tx.sign({ force: true });
+      const result = await submit(new RoomyServer(this.network.rpcUrl), tx.signed as Transaction);
+      if (result.status === 'SUCCESS') {
+        return { hash: result.txHash, value: unwrap<T>(spec.funcResToNative(method, result.returnValue!)) };
       }
       // Somebody else changed the society between simulation and execution. A
       // failed transaction has no effect, so it is safe to sign a new one.
-      if (attempt === ATTEMPTS) throw new Error(`${method} failed on the network, transaction ${hash}`);
+      if (attempt === ATTEMPTS) throw new NotSentError(`${method} failed, transaction ${result.txHash}`);
       await pause(1000 * attempt);
     }
+  }
+
+  /** Storage entries as [key argument, value], 200 per request. */
+  private async entries(keys: [string, xdr.ScVal][]): Promise<[unknown, unknown][]> {
+    const server = new RoomyServer(this.network.rpcUrl);
+    const found: [unknown, unknown][] = [];
+    for (let i = 0; i < keys.length; i += ENTRIES_PER_REQUEST) {
+      const page = keys.slice(i, i + ENTRIES_PER_REQUEST).map(([kind, argument]) =>
+        xdr.LedgerKey.contractData(
+          new xdr.LedgerKeyContractData({
+            contract: new Address(this.id).toScAddress(),
+            key: xdr.ScVal.scvVec([nativeToScVal(kind, { type: 'symbol' }), argument]),
+            durability: xdr.ContractDataDurability.persistent,
+          }),
+        ),
+      );
+      const { entries } = await server.getLedgerEntries(...page);
+      for (const { val } of entries) {
+        const { key, val: value } = val.value as xdr.ContractDataEntry;
+        found.push([(scValToNative(key) as unknown[])[1], scValToNative(value)]);
+      }
+    }
+    return found;
   }
 
   private call(method: string, args?: object, signer?: Signer) {
@@ -234,7 +284,7 @@ export class Society {
         }),
       }),
     });
-    return (client as unknown as Record<string, Method>)[method]!(args);
+    return (client as unknown as Record<string, Method>)[method]!(args, signer && { timeoutInSeconds: TIME_LIMIT });
   }
 }
 

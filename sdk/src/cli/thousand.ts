@@ -23,7 +23,7 @@ import {
   paperHash,
   pause,
   sealOf,
-  submit,
+  submitOrFail,
 } from '../index.ts';
 
 const { values, positionals } = parseArgs({
@@ -40,17 +40,19 @@ await fund(TESTNET, bank.publicKey());
 const members = Array.from({ length: size }, () => Keypair.random());
 const [director, family] = [Keypair.random(), Keypair.random()];
 const accounts = [...members, director, family];
+/** Officers pay about 0.04 lumens of ledger rent for each person they admit. */
+const lumensFor = (key: Keypair) => (members.slice(0, 3).includes(key) ? '100' : '5');
 for (let i = 0; i < accounts.length; i += 100) {
   const builder = new TransactionBuilder(await server.getAccount(bank.publicKey()), {
     fee: String(Number(BASE_FEE) * 100),
     networkPassphrase: TESTNET.passphrase,
   }).setTimeout(120);
   for (const key of accounts.slice(i, i + 100)) {
-    builder.addOperation(Operation.createAccount({ destination: key.publicKey(), startingBalance: '5' }));
+    builder.addOperation(Operation.createAccount({ destination: key.publicKey(), startingBalance: lumensFor(key) }));
   }
   const tx = builder.build();
   tx.sign(bank);
-  await submit(server, tx);
+  await submitOrFail(server, tx);
 }
 console.log(`${size} member accounts created after ${seconds()} s`);
 
@@ -73,7 +75,7 @@ console.log(`Founded ${explorer('contract', society.id)}`);
 
 for (let i = 0; i < members.length; i += 100) {
   const batch = members.slice(i, i + 100).map((key) => key.publicKey());
-  await society.admit(keySigner(officers[0]!), batch);
+  await Promise.all(officers.slice(0, 2).map((officer) => society.admit(keySigner(officer), batch)));
 }
 console.log(`Officers admitted everyone after ${seconds()} s`);
 

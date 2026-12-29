@@ -46,6 +46,12 @@ pub struct Book {
     pub from: u32,
     /// The number of the last funeral these stamps reach.
     pub until: u32,
+    /// When the stamps in the book now began to count.
+    pub resumed: u64,
+    /// When the owner cashed in the last stamp, or zero.
+    pub emptied: u64,
+    /// When the stretch of cover before this one ended, or zero.
+    pub lapsed: u64,
     /// The holder first, then the relatives they cover.
     pub people: Vec<Person>,
 }
@@ -57,6 +63,10 @@ pub struct Person {
     pub seal: BytesN<32>,
     /// When this person's waiting period began.
     pub since: u64,
+    /// The same for the stretch of cover that ended at `lapsed`.
+    pub earlier: Option<u64>,
+    /// How often the owner of the book has reported this person's death.
+    pub reports: u32,
     /// True once a funeral has been paid for them.
     pub buried: bool,
 }
@@ -131,7 +141,7 @@ pub enum Key {
     Rules,
     Officers,
     Totals,
-    /// An address an officer has admitted and that has not joined yet.
+    /// The officers who admitted an address that has not joined yet.
     Admitted(Address),
     Book(Address),
     /// Addresses of books in the order they were opened, one page at a time.
@@ -174,7 +184,7 @@ pub enum Error {
     BadDate = 13,
     /// This person was still in the waiting period on the date of death.
     StillWaiting = 14,
-    /// The book had run out of stamps by the date of death.
+    /// The book had no stamps on the date of death.
     BookEmpty = 15,
     /// A funeral has already been paid for this person.
     AlreadyPaid = 16,
@@ -200,6 +210,10 @@ pub enum Error {
     NothingToPay = 26,
     /// The new officer is already an officer, or the old one is not.
     BadReplacement = 27,
-    /// An officer has to admit this address before it can join.
+    /// The officers have to admit this address before it can join.
     NotAdmitted = 28,
+    /// This death has been reported too often. Ask an officer to report it.
+    TooManyReports = 29,
+    /// The society cannot pay itself. Name the director's and the family's own accounts.
+    BadPayee = 30,
 }

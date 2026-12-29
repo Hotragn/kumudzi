@@ -52,8 +52,9 @@ impl Society {
         Ok(())
     }
 
-    /// Lets addresses join. Officers decide who belongs to the society, so
-    /// strangers cannot join just to claim or to block other people's claims.
+    /// One officer's consent for these addresses to join. It takes as many
+    /// officers as a claim does, so no officer can fill the society with
+    /// accounts of their own and block other people's claims.
     pub fn admit(env: Env, officer: Address, members: Vec<Address>) -> Result<(), Error> {
         officer.require_auth();
         books::admit(&env, &officer, members)
@@ -121,9 +122,9 @@ impl Society {
         store::officers(&env)
     }
 
-    /// Whether this address may open a book now.
-    pub fn can_join(env: Env, member: Address) -> bool {
-        books::can_join(&env, &member)
+    /// How many more officers have to admit this address before it can join.
+    pub fn admissions_needed(env: Env, member: Address) -> u32 {
+        books::admissions_needed(&env, &member)
     }
 
     pub fn totals(env: Env) -> Totals {

@@ -1,69 +1,77 @@
 {
-  "society": "CAOOHBIDZWTEWIT74G3DFYJFAH2KK2363LHKEBPHOIQLTEH3KIF7Y4VJ",
+  "society": "CDD45DXBWOSB7EXYKIWGA7NNN2YWY5ADK2OFXQRFIGNPQNLJXYKCACOC",
   "transactions": [
     {
       "text": "Opened eleven accounts with practice money",
-      "hash": "a898b4915cdf8e94d89f699d6b398d084f7f70b64701a661c0914365d75c755d"
+      "hash": "895e96045d2a7f651eab4034701837f7ff77253b16917dee806cf5da2095cc80"
     },
     {
       "text": "Founded Riverside Funeral Society with three officers",
-      "hash": "a2c38e32d55f500d426e4683e2b597d1ae2f9cbc908cd52c5cabb40b2de91a71"
+      "hash": "92cc4ebe0e9e336dee8205d5826e84a47039c3baf4f76f20b62e815fd5b999f2"
     },
     {
-      "text": "Peter Mwale joined with 4 stamps",
-      "hash": "b23b97fbe54eca82abc9af0a5fc2fadbb3167905606e4dd1e1664541ff80119f"
+      "text": "Joseph Phiri admitted the new members",
+      "hash": "d2171de9c1bc0b0d1a475a52a4b532186d24bca77b486eb26c0c07cb4d9477aa"
     },
     {
-      "text": "Esnath Gondwe joined with 4 stamps",
-      "hash": "b02a032e32bfeaa334a4fe551b9ba32859b07e8a30d9f136635ca3c64d8dc7d3"
+      "text": "Mercy Chirwa admitted the new members",
+      "hash": "a00e5076f51cba1cf2919d535c17375d749bf1a65b3d3dc0ff7a466377ec92ab"
     },
     {
       "text": "Joseph Phiri joined with 4 stamps",
-      "hash": "0431e09c2776119e369f0b0e3a58513433da5465e50031b2ac43dfc3f74f49a8"
-    },
-    {
-      "text": "Ruth Kamanga joined with 4 stamps",
-      "hash": "3d092310a753e3ec4cadac8691d907a2061ff268cac1452a298e10d4716d8d8d"
-    },
-    {
-      "text": "Daniel Moyo joined with 4 stamps",
-      "hash": "d3e6d6bb60f0d794727b65c3870ea63aa0c2518c47f84fe92311a1c444bc8bb1"
-    },
-    {
-      "text": "Isaac Tembo joined with 4 stamps",
-      "hash": "94e7910110edd67a0f14d9bd8c34116d0dc552be4a22c7c620dda6107435a4ac"
+      "hash": "e745fa48fab5fe8eedd19b3c5124dd06f54dfe65b18490a1a6bd5b66200edead"
     },
     {
       "text": "Mercy Chirwa joined with 4 stamps",
-      "hash": "b5039c2d4562c11e1edb3d032d706f7316d7df2c8037edffefe301ecae542881"
+      "hash": "04d080b4d3f2203925b2435f3b38f1ab2c55a4a63876d7ae13ab6d5a502874a8"
+    },
+    {
+      "text": "Ruth Kamanga joined with 4 stamps",
+      "hash": "212d5c480b9f5d3ff145587d3c61507a9901126a5d908322ab79e92a46130bdb"
+    },
+    {
+      "text": "Esnath Gondwe joined with 4 stamps",
+      "hash": "b61eab29d947a82f431034eb3b4f2db69be84db915afa339d8b91825eaffcba9"
+    },
+    {
+      "text": "Isaac Tembo joined with 4 stamps",
+      "hash": "f1ce982d806cfde4253d167fcecb898cef84d3b85ff4725e5de8060daf0d9b55"
+    },
+    {
+      "text": "Peter Mwale joined with 4 stamps",
+      "hash": "b3c4156261ec262e4ba973e49e0de128810c44b3ed7d4d3213a81457c373b139"
+    },
+    {
+      "text": "Daniel Moyo joined with 4 stamps",
+      "hash": "ce384dddae7ad47002d501c5de4d6e0c6c8f47ca21c1efe592de2d0871142c5b"
     },
     {
       "text": "Grace covers herself and her mother, with 2 stamps",
-      "hash": "65bc7c65c4b78ed5a656e34589779c2c3322b9647aa563fe0d453c15eaa2a0d5"
+      "hash": "7997237a945bb86f7b9f1de6f6535468da330acd25b75c23c16c2d2801c57a10"
     },
     {
       "text": "Her daughter in London changes 6.75 pounds into 9.00 dollars",
-      "hash": "130938aef53f3ddb7f2da7379e9a26acc0ee5fd749e7120f315c49e2310e83ba"
+      "hash": "6a4f5c9decdf06e8632579f4c1522fd3976a0931d1594935f550e57819ee0513"
     },
     {
       "text": "and buys 3 stamps for Grace",
-      "hash": "b41eb905978128c22a58047ecd8ff2724decc44f007e092a437cffd8131c4eec"
+      "hash": "79a04f1a74a9173f144dcb4bf0e3d2419dd2bea7006c832a43b87ef2fbc5d81c"
     },
     {
       "text": "Grace reports the death and names the funeral director",
-      "hash": "e5b8d028f756a1f3bc9263ff33a01fe35c09e5cd1e6052ba8b9af63f71926a02"
+      "hash": "fa8330ff82700005b7e7b45cdb839a3c7645f51b5884b855444511ef0c3c80d9"
     },
     {
       "text": "Joseph Phiri checks the papers and approves",
-      "hash": "a9ca2ed6fcc0e0e5152c17c1a922170a029423390fe635f986151b523dd21edd"
+      "hash": "eef5ca31ea85271c73619a9b4c284530142a25af1c23a1e52290d9eab8237242"
     },
     {
       "text": "Mercy Chirwa checks the papers and approves",
-      "hash": "f44550f6f0c8f2c247512f03f1e0bc72d4e4e4e9b81c511b74fdc0b4c9080652"
+      "hash": "c41119a239b3a23d0784731c295e49675787215fea869c9b808c3a0016f2ca93"
     },
     {
       "text": "8 members gave one stamp each",
-      "hash": "5a2f1a2022b51c8cd81aa302e7735d60ca33da0bd54c1def6ec0d76d93e6db10"
+      "hash": "a1d0611dfa9459688413b3bf6baee542887c7a64049872a7e5bcd4ecd0fac153"
     }
   ]
 }

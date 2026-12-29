@@ -7,4 +7,7 @@ cd "$(dirname "$0")/.."
 key=${1:?name of a funded key from "stellar keys"}
 
 code=$(stellar contract upload --wasm wasm/kumudzi.wasm --source "$key" --network testnet)
+# Without this the network archives the code after a week, and the next person to
+# use a society pays to restore it.
+stellar contract extend --wasm-hash "$code" --ledgers-to-extend 3000000 --source "$key" --network testnet
 printf '{ "code": "%s" }\n' "$code" | tee deployments/testnet.json

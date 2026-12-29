@@ -56,7 +56,7 @@ function nextStep(practice: Practice, { rules, totals, books, claims, asset }: S
       },
     };
   }
-  const claim = claims.findLast(({ report, stage }) => report.book === you && report.person === MOTHER && stage.tag !== 'Stopped');
+  const claim = [...claims.values()].findLast(({ report, stage }) => report.book === you && report.person === MOTHER && stage.tag !== 'Stopped');
   if (!claim && stampsLeft(book, totals) + stampsUsed(book, totals) < 5) {
     return {
       number: 2,

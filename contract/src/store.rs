@@ -62,6 +62,11 @@ pub fn roster(env: &Env, page: u32) -> Vec<Address> {
     load(env, &Key::Roster(page)).unwrap_or(Vec::new(env))
 }
 
+/// How many of these voters are officers now.
+pub fn standing(officers: &Vec<Address>, voters: &Vec<Address>) -> u32 {
+    voters.iter().filter(|voter| officers.contains(voter)).count() as u32
+}
+
 pub fn votes(env: &Env, key: &Key) -> Vec<Address> {
     load(env, key).unwrap_or(Vec::new(env))
 }

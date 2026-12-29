@@ -24,7 +24,7 @@ export function App() {
   useEffect(() => {
     // A shared link can carry a person's details. They stay on this device.
     if (society && extra && !extra.startsWith('admit-')) {
-      acceptDetails(society, extra);
+      acceptDetails(extra);
       history.replaceState(null, '', `#/s/${society}`);
     }
   }, [society, extra]);
