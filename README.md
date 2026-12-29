@@ -10,7 +10,7 @@ The Dunoon Funeral Association in Cape Town was formed by Malawians and has abou
 
 In many societies one person ends up holding the money. In Saint Vincent, the president of a burial society with more than 1,700 members went to prison after he pleaded guilty to stealing more than EC$82,000 ([iWitness News, 2017](https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/)).
 
-Kumudzi keeps the custom of one gift from each member for each funeral, and removes the person who holds the cash. There are two differences from Dunoon. Members pay in advance, so nobody has to be chased after a death. The payout is not a fixed sum: it depends on how many books have a stamp. An empty book is still not covered, but the member can see that at any time instead of finding out at a funeral.
+Kumudzi keeps the custom of one gift from each member for each funeral, and removes the person who holds the cash. There are two differences from Dunoon. Members pay in advance, so nobody has to be chased after a death. The payout is not a fixed sum: it depends on how many books have a stamp. An empty book is still not covered. Each member can see how many stamps are left at any time.
 
 The name is from a Chichewa phrase in the GroundUp article, "Ayenera akagone kumudzi": he has to go and rest at home.
 
