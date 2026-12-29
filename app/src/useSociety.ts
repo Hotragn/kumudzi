@@ -22,6 +22,8 @@ export interface Snapshot {
 }
 
 const REFRESH_MS = 6000;
+/** Some changes, such as a new relative in a book, do not move the totals. */
+const FULL_READ_EVERY = 5;
 
 /** Keeps a live copy of one society, read straight from the ledger. */
 export function useSociety(id: string) {
@@ -61,9 +63,11 @@ export function useSociety(id: string) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    let looks = 0;
     // The next read starts only after the last one ends, however slow it was.
     const loop = async () => {
-      if (!document.hidden) await read(true);
+      if (document.hidden) looks = 0;
+      else await read(looks++ % FULL_READ_EVERY !== 0);
       if (!stopped) timer = setTimeout(loop, REFRESH_MS);
     };
     void loop();

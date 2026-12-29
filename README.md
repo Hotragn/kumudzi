@@ -47,7 +47,7 @@ I made both payments within two minutes of each other, because the network chang
 1. **Three or more officers and fixed rules.** Founding a society creates its own contract. The price of a stamp, the waiting period and the number of approvals can never change. No officer can admit a member or approve a claim alone: both need the same number of officers.
 2. **Members buy stamps.** One stamp is one member's gift to one funeral. Unused stamps are still the member's money and can be cashed in on any day.
 3. **A death is reported.** The report names the person, the funeral director, the director's fee and the family's account.
-4. **Officers check the papers.** In the practice society two must approve; a society can ask for more. An officer cannot approve a claim that pays them or comes from their own book.
+4. **Officers check the papers.** In the practice society two must approve, and the contract lets a society ask for more. An officer cannot approve a claim that pays them or comes from their own book.
 5. **Members can stop it.** During the objection window, enough objections end the claim, even after the officers approved it. When the window closes, objections close with it.
 6. **Anyone sends the payment.** The contract pays the director first and the family receives the rest.
 
@@ -85,8 +85,8 @@ Not done, or not proven:
 - **Testnet only.** The contract has tests but has had no outside audit. Do not use it with real money.
 - **Members can leave before a payment.** Stamps can be cashed in on any day, also after a death is reported or approved, so the payout can shrink until it is sent. If many members leave at once, the family may receive nothing after the director is paid. A member who empties a book starts the waiting period again.
 - **No cash in or out.** A real society needs a local partner to turn cash into stamps. This version does not connect to one.
-- **Nobody from a real society has used it yet.** The need comes from published reports, not from our own interviews.
-- **Varial wallet (formerly Freighter).** The app supports it, but we have only tested the accounts it creates in the browser.
+- **Nobody from a real society has used it yet.** The need comes from published reports, not from my own interviews.
+- **Varial wallet (formerly Freighter).** The app supports it, but I have only tested the accounts it creates in the browser.
 - **Officers are trusted to tell the truth about a death.** Two dishonest officers can approve false claims, and they can also vote out other officers. Each claim pays one funeral at most, a person in a book can be paid for only once, and members can stop a claim during the window.
 - **Books that ran out more than once.** The contract remembers only one earlier stretch of cover. After a second refill it can count a gap as covered, or refuse a death from the first stretch. The officers and members still have to let a claim through.
 - **The same person in two books.** The ledger holds seals, not names, so the contract cannot tell that two members cover the same relative. The officers have to notice.
