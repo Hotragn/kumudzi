@@ -30,35 +30,40 @@ export function useSociety(id: string) {
   const [error, setError] = useState<string>();
   const started = useRef(0);
   const shown = useRef(0);
+  const books = useRef<{ seen: string; all: Map<string, Book> }>(undefined);
 
-  const refresh = useCallback(async () => {
+  /** A quick look reads the books again only if the society's totals moved. */
+  const read = useCallback(async (quick: boolean) => {
     const turn = ++started.current;
     try {
       await society.checkCode();
       const [rules, officers, totals] = await Promise.all([society.rules(), society.officers(), society.totals()]);
-      const [roster, claims, asset] = await Promise.all([
-        society.roster(totals.books),
+      const seen = Object.values(totals).join();
+      const known = quick && books.current?.seen === seen ? books.current.all : undefined;
+      const [all, claims, asset] = await Promise.all([
+        known ?? society.roster(totals.books).then((roster) => society.books(roster)),
         society.claims(totals.claims),
         assetOf(TESTNET, rules.token),
       ]);
-      const books = await society.books(roster);
       // A slow answer must not replace a newer one.
       if (turn > shown.current) {
         shown.current = turn;
-        setSnapshot({ rules, officers, totals, books, claims, asset });
+        books.current = { seen, all };
+        setSnapshot({ rules, officers, totals, books: all, claims, asset });
         setError(undefined);
       }
     } catch (cause) {
       if (turn > shown.current) setError(messageOf(cause));
     }
   }, [society]);
+  const refresh = useCallback(() => read(false), [read]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     // The next read starts only after the last one ends, however slow it was.
     const loop = async () => {
-      if (!document.hidden) await refresh();
+      if (!document.hidden) await read(true);
       if (!stopped) timer = setTimeout(loop, REFRESH_MS);
     };
     void loop();
@@ -66,7 +71,7 @@ export function useSociety(id: string) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [read]);
 
   return { society, snapshot, error, refresh };
 }
@@ -92,7 +97,7 @@ export function messageOf(cause: unknown): string {
   if (cause instanceof UnknownOutcomeError) {
     return 'The network has not confirmed this yet. Check the page before you try again, because it may still go through.';
   }
-  if (/Failed to fetch|NetworkError|Load failed/i.test(text)) {
+  if (/Failed to fetch|Network ?Error|Load failed|timeout of/i.test(text)) {
     return 'Could not reach the Stellar testnet. Check your connection and try again.';
   }
   return text.split('\n')[0]!.replace(/^Error: /, '');

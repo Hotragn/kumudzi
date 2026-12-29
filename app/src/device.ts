@@ -27,6 +27,8 @@ interface Device {
 const STORE = 'kumudzi';
 const EMPTY: Device = { keys: [], names: {}, people: [], practices: {} };
 let device: Device = { ...EMPTY, ...JSON.parse(localStorage.getItem(STORE) ?? '{}') };
+// One unreadable entry must not stop every society page from opening.
+device.people = device.people.filter(isPerson);
 const listeners = new Set<() => void>();
 
 function change(next: Partial<Device>) {

@@ -1,6 +1,6 @@
 import { explorer, paperHash, stampsLeft, type Claim, type Due } from '@kumudzi/sdk';
 import { useState } from 'react';
-import { detailsLink, findPerson, useDevice } from '../device.ts';
+import { detailsLink, findPerson, useDevice, type Identity } from '../device.ts';
 import { calendarDay, count, day, money, short, span } from '../words.ts';
 import type { DeskProps } from './BookDesk.tsx';
 import { useDesk } from './Desk.tsx';
@@ -8,7 +8,10 @@ import { Field } from './Field.tsx';
 
 const PAGE = 20;
 
-export function Claims(props: DeskProps & { now: number }) {
+/** Anyone can read the funerals. Only somebody with an account can act on them. */
+type ClaimsProps = Omit<DeskProps, 'me' | 'practice'> & { me?: Identity; now: number };
+
+export function Claims(props: ClaimsProps) {
   const [shown, setShown] = useState(PAGE);
   const claims = [...props.snapshot.claims].reverse();
   if (claims.length === 0) return <p className="empty">No deaths have been reported in this society.</p>;
@@ -28,7 +31,7 @@ export function Claims(props: DeskProps & { now: number }) {
   );
 }
 
-function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now: number; claim: Claim; id: number }) {
+function ClaimCard({ society, snapshot, me, now, claim, id }: ClaimsProps & { claim: Claim; id: number }) {
   const { busy, run } = useDesk();
   const { people, names } = useDevice();
   const [copied, setCopied] = useState(false);
@@ -39,7 +42,7 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
   const book = books.get(report.book);
   const seal = book?.people[report.person]?.seal;
   const person = seal && findPerson(people, seal);
-  const address = me.signer.address;
+  const address = me?.signer.address;
   const closes = stage.tag === 'Approved' ? Number(stage.values[0] + rules.window) : 0;
   const open = stage.tag === 'Reported' || (stage.tag === 'Approved' && now < closes);
   const alreadyPaid = stage.tag !== 'Paid' && book?.people[report.person]?.buried;
@@ -48,8 +51,8 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
   const waited = mine?.[1].people.some(({ since }) => Number(since + rules.waiting) <= now);
   const canObject =
     open && !!mine && !!waited && stampsLeft(mine[1], totals) > 0 && !objections.includes(mine[0]) && !alreadyPaid;
-  const own = [book?.owner, report.book, report.director, report.family].includes(address);
-  const canApprove = stage.tag === 'Reported' && officers.includes(address) && !approvals.includes(address) && !own;
+  const own = !!address && [book?.owner, report.book, report.director, report.family].includes(address);
+  const canApprove = stage.tag === 'Reported' && !!address && officers.includes(address) && !approvals.includes(address) && !own;
   const canPay = stage.tag === 'Approved' && now >= closes && !alreadyPaid;
   const unsent = stage.tag === 'Paid' && (!stage.values[0].director.sent || !stage.values[0].family.sent);
 
@@ -103,7 +106,7 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
       )}
 
       <div className="buttons">
-        {canApprove && (
+        {me && canApprove && (
           <button
             disabled={busy}
             onClick={() => run('Approving', 'Your approval is on record', () => society.approve(me.signer, id))}
@@ -111,7 +114,7 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
             I have checked the papers. Approve
           </button>
         )}
-        {(canPay || unsent) && (
+        {me && (canPay || unsent) && (
           <button
             disabled={busy}
             onClick={() =>
@@ -121,7 +124,7 @@ function ClaimCard({ society, snapshot, me, now, claim, id }: DeskProps & { now:
             {unsent ? 'Try the unpaid share again' : 'Pay now'}
           </button>
         )}
-        {canObject && (
+        {me && canObject && (
           <button
             className="secondary"
             disabled={busy}

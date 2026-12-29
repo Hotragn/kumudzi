@@ -15,6 +15,7 @@ export interface PersonDetails {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SALT = /^[0-9a-f]{32}$/;
 
 export function newPerson(name: string, born: string): PersonDetails {
   const clean = tidy(name);
@@ -31,7 +32,8 @@ export function sealOf({ name, born, salt }: PersonDetails): Uint8Array {
 /** Whether these are usable details, for anything that comes from a link. */
 export function isPerson(value: unknown): value is PersonDetails {
   const { name, born, salt } = (value ?? {}) as Record<string, unknown>;
-  return typeof name === 'string' && !!tidy(name) && DATE.test(String(born)) && /^[0-9a-f]{32}$/.test(String(salt));
+  const isText = [name, born, salt].every((field) => typeof field === 'string');
+  return isText && !!tidy(name as string) && DATE.test(born as string) && SALT.test(salt as string);
 }
 
 export function matches(person: PersonDetails, seal: Uint8Array): boolean {

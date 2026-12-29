@@ -42,7 +42,7 @@ I ran a funeral in a society of **1,000 members** on testnet, the size of Dunoon
 
 ## How it works
 
-1. **Three or more officers and fixed rules.** Founding a society creates its own contract. The price of a stamp, the waiting period and the number of approvals can never change. No officer can do anything alone: admitting a member needs the same number of officers as approving a claim.
+1. **Three or more officers and fixed rules.** Founding a society creates its own contract. The price of a stamp, the waiting period and the number of approvals can never change. No officer can admit a member or approve a claim alone: both need the same number of officers.
 2. **Members buy stamps.** One stamp is one member's gift to one funeral. Unused stamps are still the member's money and can be cashed in on any day.
 3. **A death is reported.** The report names the person, the funeral director, the director's fee and the family's account.
 4. **Officers check the papers.** In the practice society two must approve; a society can ask for more. An officer cannot approve a claim that pays them or comes from their own book.
@@ -86,9 +86,10 @@ Not done, or not proven:
 - **Nobody from a real society has used it yet.** The need comes from published reports, not from our own interviews.
 - **Varial wallet (formerly Freighter).** The app supports it, but we have only tested the accounts it creates in the browser.
 - **Officers are trusted to tell the truth about a death.** Two dishonest officers can approve false claims, and they can also vote out other officers. Each claim pays one funeral at most, a person in a book can be paid for only once, and members can stop a claim during the window.
+- **Books that ran out more than once.** The contract remembers only one earlier stretch of cover. After a second refill it can count a gap as covered, or refuse a death from the first stretch. The officers and members still have to let a claim through.
 - **The same person in two books.** The ledger holds seals, not names, so the contract cannot tell that two members cover the same relative. The officers have to notice.
 - **Keys and names in the browser.** Test keys are stored unencrypted in one browser, and there is no way to export them. If the browser is cleared, the keys and the names behind the seals are gone.
-- **Quiet books.** The network archives a book that nobody has touched for about 175 days. The money stays in the contract, but the book must be restored before it is used, and the app has no button for that.
+- **Quiet books.** The network archives a book that nobody has touched for about 175 days. The money stays in the contract, and the next transaction that uses the book should restore it. I have not tested that, and until then the app cannot show the book.
 - **Joining has a cost.** In the practice society each member paid 0.20 to 0.32 lumens to open a book, mostly rent for keeping it on the ledger. Officers pay a smaller fee to admit people. The app does not cover these fees for members.
 - **Local law.** Many countries regulate funeral cover. A real society must check its own rules first.
 

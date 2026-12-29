@@ -135,7 +135,7 @@ export function SocietyPage({ id, asking = '' }: { id: string; asking?: string }
 
           <section aria-labelledby="funerals-title">
             <h2 id="funerals-title">Funerals</h2>
-            {props && <Claims {...props} now={now} />}
+            <Claims society={society} snapshot={snapshot} me={me} now={now} />
           </section>
         </div>
 
