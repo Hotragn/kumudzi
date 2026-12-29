@@ -23,7 +23,7 @@ export function App() {
 
   useEffect(() => {
     // A shared link can carry a person's details. They stay on this device.
-    if (society && extra) {
+    if (society && extra && !extra.startsWith('admit-')) {
       acceptDetails(society, extra);
       history.replaceState(null, '', `#/s/${society}`);
     }
@@ -41,7 +41,7 @@ export function App() {
         <span className="network">Stellar testnet</span>
       </header>
       <main>
-        {society ? <SocietyPage key={society} id={society} /> : page === 'found' ? <FoundPage /> : <HomePage />}
+        {society ? <SocietyPage key={society} id={society} asking={extra?.match(/^admit-([GC][A-Z2-7]{55})$/)?.[1]} /> : page === 'found' ? <FoundPage /> : <HomePage />}
       </main>
     </>
   );

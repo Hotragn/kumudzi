@@ -16,11 +16,11 @@ import {
 } from '@kumudzi/sdk';
 import { Asset } from '@stellar/stellar-sdk';
 import { useEffect, useState, type FormEvent } from 'react';
-import { rememberPeople, type Identity } from '../device.ts';
+import { rememberPeople, setName, type Identity } from '../device.ts';
 import type { Snapshot } from '../useSociety.ts';
 import { count, money } from '../words.ts';
 import { useDesk } from './Desk.tsx';
-import { Field } from './Field.tsx';
+import { ADDRESS, Field } from './Field.tsx';
 
 export interface DeskProps {
   society: Society;
@@ -96,6 +96,61 @@ export function JoinForm({ society, snapshot, me, practice }: DeskProps) {
   );
 }
 
+/** What a visitor sees before an officer has admitted them. */
+export function AskToJoin({ society, me }: DeskProps) {
+  const [copied, setCopied] = useState(false);
+  const link = `${location.origin}${location.pathname}#/s/${society.id}/admit-${me.signer.address}`;
+  return (
+    <div className="card">
+      <h3>Ask an officer to admit you</h3>
+      <p>Send this link to an officer of the society. When they admit you, this page lets you open your book.</p>
+      <button
+        type="button"
+        onClick={async () => {
+          await navigator.clipboard.writeText(link);
+          setCopied(true);
+        }}
+      >
+        {copied ? 'Link copied' : 'Copy the link'}
+      </button>
+    </div>
+  );
+}
+
+export function AdmitForm({ society, me, asking }: DeskProps & { asking: string }) {
+  const { busy, run } = useDesk();
+  const [address, setAddress] = useState(asking);
+  const [name, setNickname] = useState('');
+  // Each admission starts from an untouched form.
+  const [admissions, setAdmissions] = useState(0);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const admitted = await run('Admitting the member', `${name} can now join`, () =>
+      society.admit(me.signer, [address]),
+    );
+    if (admitted) {
+      setName(address, name.trim());
+      setAddress('');
+      setNickname('');
+      setAdmissions(admissions + 1);
+    }
+  }
+
+  return (
+    <details className="admit" open={!!asking}>
+      <summary>Admit a new member</summary>
+      <form onSubmit={submit} key={admissions}>
+        <div className="pair">
+          <Field label="Their name" hint="Kept on this device" value={name} onChange={(event) => setNickname(event.target.value)} required pattern=".*\S.*" problem="Enter a name you will recognise." />
+          <Field label="Their account" value={address} onChange={(event) => setAddress(event.target.value.trim())} {...ADDRESS} />
+        </div>
+        <button disabled={busy}>Admit</button>
+      </form>
+    </details>
+  );
+}
+
 export function BuyForm({ society, snapshot, me, practice, book }: DeskProps & { book: string }) {
   const { busy, run } = useDesk();
   const { rules, asset } = snapshot;
@@ -158,20 +213,23 @@ export function BookActions(props: DeskProps & { book: Book; id: string; people:
   const { society, snapshot, me, book, id } = props;
   const { busy, run } = useDesk();
   const [cash, setCash] = useState(1);
-  const [name, setName] = useState('');
+  const [name, setRelative] = useState('');
   const [born, setBorn] = useState('');
+  // Counts relatives added, so that each one starts from an untouched form.
+  const [added, setAdded] = useState(0);
   const left = stampsLeft(book, snapshot.totals);
 
   async function addRelative(event: FormEvent) {
     event.preventDefault();
     const person = newPerson(name, born);
     rememberPeople([person]);
-    const added = await run('Adding your relative', `${person.name} is now in your book`, () =>
+    const worked = await run('Adding your relative', `${person.name} is now in your book`, () =>
       society.addPerson(me.signer, id, sealOf(person)),
     );
-    if (added) {
-      setName('');
+    if (worked) {
+      setRelative('');
       setBorn('');
+      setAdded(added + 1);
     }
   }
 
@@ -208,9 +266,9 @@ export function BookActions(props: DeskProps & { book: Book; id: string; people:
       </details>
       <details>
         <summary>Cover another relative</summary>
-        <form onSubmit={addRelative}>
+        <form onSubmit={addRelative} key={added}>
           <div className="pair">
-            <Field label="Full name" value={name} onChange={(event) => setName(event.target.value)} required pattern=".*\S.*" problem="Enter a full name." />
+            <Field label="Full name" value={name} onChange={(event) => setRelative(event.target.value)} required pattern=".*\S.*" problem="Enter a full name." />
             <Field label="Birth date" type="date" value={born} onChange={(event) => setBorn(event.target.value)} required problem="Choose a birth date." />
           </div>
           <button disabled={busy}>Add to the book</button>

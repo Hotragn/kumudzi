@@ -8,6 +8,9 @@ import { useDesk } from './Desk.tsx';
 
 const ROLES = { you: 'you', officer: 'officer', member: 'member', relative: 'relative abroad' } as Record<string, string>;
 
+/** Balances are shown to two decimals. */
+const CENT = 100_000n;
+
 interface Props {
   society: string;
   snapshot: Snapshot;
@@ -88,7 +91,7 @@ export function IdentityBar({ society, snapshot, me, onChange }: Props) {
       </div>
       {me && balance !== undefined && me.actor?.role !== 'relative' && (
         <p className="balance">
-          Holds {money(balance, asset)}
+          Holds {money(balance - (balance % CENT), asset)}
           {balance === 0n && !asset.isNative() && (
             <button
               className="quiet"

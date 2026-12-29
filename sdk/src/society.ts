@@ -137,6 +137,7 @@ export class Society {
 
   rules = () => this.read<Rules>('rules');
   officers = () => this.read<string[]>('officers');
+  canJoin = (member: string) => this.read<boolean>('can_join', { member });
   totals = () => this.read<Totals>('totals');
   book = (book: string) => this.read<Book>('book', { book });
   claim = (claim: number) => this.read<Claim>('claim', { claim });
@@ -176,6 +177,8 @@ export class Society {
     return found;
   }
 
+  admit = (officer: Signer, members: string[]) =>
+    this.write<void>(officer, 'admit', { officer: officer.address, members });
   join = (member: Signer, stamps: number, people: Uint8Array[]) =>
     this.write<Book>(member, 'join', { member: member.address, stamps, people });
   buyStamps = (payer: Signer, book: string, stamps: number) =>

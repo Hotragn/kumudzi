@@ -52,6 +52,13 @@ impl Society {
         Ok(())
     }
 
+    /// Lets addresses join. Officers decide who belongs to the society, so
+    /// strangers cannot join just to claim or to block other people's claims.
+    pub fn admit(env: Env, officer: Address, members: Vec<Address>) -> Result<(), Error> {
+        officer.require_auth();
+        books::admit(&env, &officer, members)
+    }
+
     /// Opens a book. The first seal is the member, the others are relatives.
     pub fn join(env: Env, member: Address, stamps: u32, people: Vec<BytesN<32>>) -> Result<Book, Error> {
         member.require_auth();
@@ -112,6 +119,11 @@ impl Society {
 
     pub fn officers(env: Env) -> Vec<Address> {
         store::officers(&env)
+    }
+
+    /// Whether this address may open a book now.
+    pub fn can_join(env: Env, member: Address) -> bool {
+        books::can_join(&env, &member)
     }
 
     pub fn totals(env: Env) -> Totals {

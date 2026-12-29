@@ -64,10 +64,16 @@ impl World {
         Address::generate(&self.env)
     }
 
+    pub fn admit(&self, member: &Address) {
+        self.society
+            .admit(&self.officers[0], &vec![&self.env, member.clone()]);
+    }
+
     /// A member covering themselves (seal 1) and one relative (seal 2).
     pub fn member(&self, stamps: u32) -> Address {
         let member = self.someone();
         self.mint.mint(&member, &(STAMP * 100));
+        self.admit(&member);
         self.society
             .join(&member, &stamps, &vec![&self.env, self.seal(1), self.seal(2)]);
         member

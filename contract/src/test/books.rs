@@ -89,10 +89,34 @@ fn a_new_relative_has_their_own_waiting_period() {
 }
 
 #[test]
+fn only_people_an_officer_admitted_can_join() {
+    let w = World::new();
+    let (stranger, officer) = (w.someone(), &w.officers[1]);
+    let seals = vec![&w.env, w.seal(1)];
+    for who in [&stranger, officer] {
+        w.mint.mint(who, &(STAMP * 9));
+    }
+    assert_eq!(
+        w.society.try_join(&stranger, &1, &seals),
+        Err(Ok(Error::NotAdmitted))
+    );
+    let own = w.society.try_admit(&stranger, &vec![&w.env, stranger.clone()]);
+    assert_eq!(own, Err(Ok(Error::NotOfficer)));
+
+    w.admit(&stranger);
+    assert!(w.society.can_join(&stranger));
+    w.society.join(&stranger, &1, &seals);
+    assert!(!w.society.can_join(&stranger));
+    // Officers belong to the society from the start.
+    w.society.join(officer, &1, &seals);
+}
+
+#[test]
 fn refuses_books_that_make_no_sense() {
     let w = World::new();
     let member = w.member(1);
     let other = w.someone();
+    w.admit(&other);
     w.mint.mint(&other, &(STAMP * 2_000));
     let one = vec![&w.env, w.seal(1)];
     let nobody = Vec::new(&w.env);

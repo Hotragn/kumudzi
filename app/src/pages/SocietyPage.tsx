@@ -1,7 +1,7 @@
 import { signerOf } from '@kumudzi/sdk';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { identitiesFor, useDevice, type Identity } from '../device.ts';
-import { BookActions, BuyForm, JoinForm } from '../parts/BookDesk.tsx';
+import { AdmitForm, AskToJoin, BookActions, BuyForm, JoinForm } from '../parts/BookDesk.tsx';
 import { Claims } from '../parts/Claims.tsx';
 import { DeskProvider } from '../parts/Desk.tsx';
 import { Guide } from '../parts/Guide.tsx';
@@ -13,7 +13,7 @@ import { ReportForm } from '../parts/ReportForm.tsx';
 import { useNow, useSociety, type Snapshot } from '../useSociety.ts';
 import { count, money, span } from '../words.ts';
 
-export function SocietyPage({ id }: { id: string }) {
+export function SocietyPage({ id, asking = '' }: { id: string; asking?: string }) {
   const { society, snapshot, error, refresh } = useSociety(id);
   const device = useDevice();
   const now = useNow();
@@ -21,6 +21,18 @@ export function SocietyPage({ id }: { id: string }) {
   const [reporting, setReporting] = useState<string>();
   const practice = device.practices[id];
   const me = chosen ?? identitiesFor(id, device)[0];
+
+  // Asked again after every read, so the form appears once an officer admits them.
+  const [admitted, setAdmitted] = useState(false);
+  const applicant = me?.signer.address;
+  useEffect(() => {
+    if (!applicant) return;
+    let current = true;
+    society.canJoin(applicant).then((answer) => current && setAdmitted(answer), () => {});
+    return () => {
+      current = false;
+    };
+  }, [society, applicant, snapshot]);
 
   if (!snapshot) {
     return (
@@ -40,6 +52,7 @@ export function SocietyPage({ id }: { id: string }) {
     me?.actor?.role === 'relative' && youAddress
       ? ([youAddress, books.get(youAddress)] as const)
       : [...books].find(([, book]) => book.owner === address);
+  const isOfficer = !!address && officers.includes(address);
   const props = me && { society, snapshot, me, practice };
   const choose = (next: Identity) => {
     setChosen(next);
@@ -84,7 +97,7 @@ export function SocietyPage({ id }: { id: string }) {
               me.actor?.role === 'relative' ? (
                 <p className="empty">Grace has not opened her book yet.</p>
               ) : (
-                <JoinForm key={address} {...props} />
+                admitted ? <JoinForm key={address} {...props} /> : <AskToJoin {...props} />
               )
             ) : (
               <>
@@ -125,11 +138,12 @@ export function SocietyPage({ id }: { id: string }) {
 
         <section aria-labelledby="members-title">
           <h2 id="members-title">Members</h2>
+          {props && isOfficer && !practice && <AdmitForm key={asking} {...props} asking={asking} />}
           <Members
             snapshot={snapshot}
             now={now}
             editable={!practice}
-            onReport={address && officers.includes(address) && !practice ? setReporting : undefined}
+            onReport={isOfficer && !practice ? setReporting : undefined}
           />
         </section>
         <Recount id={id} />
@@ -141,8 +155,8 @@ export function SocietyPage({ id }: { id: string }) {
 function RulesLine({ snapshot: { rules, officers, asset } }: { snapshot: Snapshot }) {
   return (
     <p className="rules">
-      Each member gives {money(rules.stamp, asset)} to each funeral. People are covered after{' '}
-      {span(Number(rules.waiting))}. {rules.approvals} of {officers.length} officers must approve a claim, and{' '}
+      Each member gives {money(rules.stamp, asset)} to each funeral. People are covered{' '}
+      {rules.waiting === 0n ? 'as soon as they join' : `after ${span(Number(rules.waiting))}`}. {rules.approvals} of {officers.length} officers must approve a claim, and{' '}
       {count(rules.objections, 'member')} can stop it within {span(Number(rules.window))}. These rules cannot be changed.
     </p>
   );

@@ -131,6 +131,8 @@ pub enum Key {
     Rules,
     Officers,
     Totals,
+    /// An address an officer has admitted and that has not joined yet.
+    Admitted(Address),
     Book(Address),
     /// Addresses of books in the order they were opened, one page at a time.
     Roster(u32),
@@ -198,4 +200,6 @@ pub enum Error {
     NothingToPay = 26,
     /// The new officer is already an officer, or the old one is not.
     BadReplacement = 27,
+    /// An officer has to admit this address before it can join.
+    NotAdmitted = 28,
 }

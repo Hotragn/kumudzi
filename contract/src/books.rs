@@ -8,10 +8,29 @@ use crate::types::{Book, Error, Key, Person, Totals};
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
 
+pub fn admit(env: &Env, officer: &Address, members: Vec<Address>) -> Result<(), Error> {
+    if !store::officers(env).contains(officer) {
+        return Err(Error::NotOfficer);
+    }
+    for member in members {
+        store::save(env, &Key::Admitted(member), &true);
+    }
+    Ok(())
+}
+
+pub fn can_join(env: &Env, member: &Address) -> bool {
+    let admitted = env.storage().persistent().has(&Key::Admitted(member.clone()));
+    (admitted || store::officers(env).contains(member)) && store::book(env, member).is_err()
+}
+
 pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) -> Result<Book, Error> {
     if store::book(env, member).is_ok() {
         return Err(Error::AlreadyMember);
     }
+    if !can_join(env, member) {
+        return Err(Error::NotAdmitted);
+    }
+    env.storage().persistent().remove(&Key::Admitted(member.clone()));
     if seals.is_empty() {
         return Err(Error::BadPeople);
     }

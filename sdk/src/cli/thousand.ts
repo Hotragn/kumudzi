@@ -71,6 +71,12 @@ const { value: society, hash: founded } = await Society.found(
 );
 console.log(`Founded ${explorer('contract', society.id)}`);
 
+for (let i = 0; i < members.length; i += 100) {
+  const batch = members.slice(i, i + 100).map((key) => key.publicKey());
+  await society.admit(keySigner(officers[0]!), batch);
+}
+console.log(`Officers admitted everyone after ${seconds()} s`);
+
 const queue = [...members];
 let joined = 0;
 async function joinNext(): Promise<void> {

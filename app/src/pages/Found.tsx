@@ -133,7 +133,7 @@ function FoundForm() {
             <div className="officer" key={i}>
               <Field
                 label={`Officer ${i + 1}`}
-                hint={device.names[officer]}
+                hint={officer && device.names[officer] !== `Officer ${i + 1}` ? device.names[officer] : undefined}
                 value={officer}
                 onChange={(event) => setOfficers(officers.with(i, event.target.value.trim()))}
                 {...ADDRESS}
