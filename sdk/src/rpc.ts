@@ -10,14 +10,19 @@ const EXTRA_INSTRUCTIONS = 1.2;
 const EXTRA_FEE = 200_000n;
 
 const SERVER_BUSY = -32004;
+/** In milliseconds. Without it, a laptop that wakes up waits forever on a dead connection. */
+const REPLY_LIMIT = 20_000;
 
-/** Asks again while the server is too busy. Only for questions that change nothing. */
+const isPassing = (error: unknown) =>
+  (error as { code?: number } | null)?.code === SERVER_BUSY || /timeout|timed out|fetch failed|network error/i.test(String(error));
+
+/** Asks again after a passing problem. Only for questions that change nothing. */
 async function patiently<T>(ask: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await ask();
     } catch (error) {
-      if ((error as { code?: number } | null)?.code !== SERVER_BUSY || attempt === 6) throw error;
+      if (!isPassing(error) || attempt === 6) throw error;
       await pause(1000 * attempt);
     }
   }
@@ -30,6 +35,14 @@ async function patiently<T>(ask: () => Promise<T>): Promise<T> {
  * another member would otherwise declare 44 bytes too few and fail.
  */
 export class RoomyServer extends Server {
+  constructor(url: string) {
+    super(url, { timeout: REPLY_LIMIT });
+  }
+
+  override getLedgerEntries(...keys: Parameters<Server['getLedgerEntries']>) {
+    return patiently(() => super.getLedgerEntries(...keys));
+  }
+
   override async simulateTransaction(
     ...args: Parameters<Server['simulateTransaction']>
   ): Promise<Api.SimulateTransactionResponse> {
@@ -115,6 +128,6 @@ export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve
 
 /** The network's own clock, which decides when waiting periods end. */
 export async function ledgerTime(network: Network): Promise<bigint> {
-  const { closeTime } = await new Server(network.rpcUrl).getLatestLedger();
+  const { closeTime } = await new RoomyServer(network.rpcUrl).getLatestLedger();
   return BigInt(closeTime);
 }

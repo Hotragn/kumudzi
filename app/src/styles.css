@@ -902,10 +902,13 @@ thead th {
   }
 
   .guide {
+    grid-template-columns: 1fr auto;
+  }
+
+  .guide:not(.finished) {
     position: sticky;
     top: 0;
     z-index: 1;
-    grid-template-columns: 1fr auto;
   }
 
   .guide-count {

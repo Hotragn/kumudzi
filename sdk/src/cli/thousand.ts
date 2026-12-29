@@ -40,8 +40,8 @@ await fund(TESTNET, bank.publicKey());
 const members = Array.from({ length: size }, () => Keypair.random());
 const [director, family] = [Keypair.random(), Keypair.random()];
 const accounts = [...members, director, family];
-/** Officers pay about 0.04 lumens of ledger rent for each person they admit. */
-const lumensFor = (key: Keypair) => (members.slice(0, 3).includes(key) ? '100' : '5');
+/** Officers pay up to 0.08 lumens of ledger rent for each person they admit. */
+const lumensFor = (key: Keypair) => (members.slice(0, 3).includes(key) ? '200' : '5');
 for (let i = 0; i < accounts.length; i += 100) {
   const builder = new TransactionBuilder(await server.getAccount(bank.publicKey()), {
     fee: String(Number(BASE_FEE) * 100),

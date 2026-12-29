@@ -1,11 +1,11 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { xdr } from '@stellar/stellar-sdk';
-import { Server } from '@stellar/stellar-sdk/rpc';
 import type { Network } from './network.ts';
+import { RoomyServer } from './rpc.ts';
 
 /** The hash of the Wasm a contract runs. */
 export async function codeHash(network: Network, contract: string): Promise<string> {
-  const entry = await new Server(network.rpcUrl).getContractData(
+  const entry = await new RoomyServer(network.rpcUrl).getContractData(
     contract,
     xdr.ScVal.scvLedgerKeyContractInstance(),
   );

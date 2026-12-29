@@ -27,7 +27,7 @@ export function Guide({ practice, snapshot, me, now, become }: Props) {
   const actor = step.actor && practice.actors.find(({ id }) => id === step.actor);
   const mustSwitch = actor && actor.id !== me.actor?.id;
   return (
-    <section className="guide" aria-label="Practice guide">
+    <section className={number > STEPS ? 'guide finished' : 'guide'} aria-label="Practice guide">
       <p className="guide-count">{number > STEPS ? 'Finished' : `Step ${number} of ${STEPS}`}</p>
       <div aria-live="polite">
         <h2>{step.title}</h2>
