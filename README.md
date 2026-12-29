@@ -1,16 +1,18 @@
 # Kumudzi
 
-**A burial society where nobody holds the money.** Members prepay a few funerals in stamps. When a death is confirmed, one stamp is used in every member's book, and the money goes straight to the funeral director and the family.
+**A burial society where nobody holds the money.** Members prepay a few funerals in stamps. When a death is confirmed, one stamp is used in every member's book, and the money goes straight to the funeral director and the family. The society is a Stellar smart contract, so no officer can withdraw the money.
 
 ![Grace's passbook after a funeral: one stamp is postmarked, four are unused, and the payment to the funeral director and the family is shown as received](docs/society.png)
 
 ## Who it is for
 
-The Dunoon Funeral Association in Cape Town was formed by Malawians and has about 1,000 members. When one of them dies, everybody gives R50 and the family gets a lump sum, often used to send the body home. Who has paid is tracked in a PDF that goes round on WhatsApp. In one year the association stayed away from about 15 funerals because the member was behind on payments ([GroundUp, 2020](https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead)).
+The Dunoon Funeral Association in Cape Town was formed by Malawians and has about 1,000 members. When one of them dies, everybody gives R50 and the family gets a lump sum for a local burial or to send the body home. Who has paid is tracked in a PDF that goes round on WhatsApp. In one year the association stayed away from about 15 funerals because the member was behind on payments ([GroundUp, 2020](https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead)).
 
-Societies like this one depend on whoever keeps the money. In Saint Vincent, the president of a burial society with more than 1,700 members went to prison after he pleaded guilty to taking over EC$82,000 ([iWitness News, 2017](https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/)).
+In many societies one person ends up holding the money. In Saint Vincent, the president of a burial society with more than 1,700 members went to prison after he pleaded guilty to stealing more than EC$82,000 ([iWitness News, 2017](https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/)).
 
-Kumudzi keeps the custom and removes the person who holds the cash. The name is from a Chichewa phrase in the GroundUp article, "Ayenera akagone kumudzi": he has to go and rest at home.
+Kumudzi keeps the custom of one gift from each member for each funeral, and removes the person who holds the cash. There are two differences from Dunoon. Members pay in advance, so nobody has to be chased after a death. The payout is not a fixed sum: it depends on how many books have a stamp. An empty book is still not covered, but the member can see that at any time instead of finding out at a funeral.
+
+The name is from a Chichewa phrase in the GroundUp article, "Ayenera akagone kumudzi": he has to go and rest at home.
 
 ## How to run
 
@@ -26,7 +28,7 @@ If you prefer the terminal, `npm run demo` runs the same story and prints a link
 
 ## One real result
 
-We ran a funeral in a society of **1,000 members** on testnet, the size of Dunoon. Each member joined with a transaction signed by their own account. One transaction then took one stamp from every book and paid both recipients.
+I ran a funeral in a society of **1,000 members** on testnet, the size of Dunoon. The members were test accounts created by a script, with stamps at 1 testnet lumen. Each one joined with a transaction signed by its own key. One transaction then took one stamp from every book and paid both recipients.
 
 | | |
 |---|---|
@@ -36,14 +38,14 @@ We ran a funeral in a society of **1,000 members** on testnet, the size of Dunoo
 | Payment | [`3dcac2efa17c...`](https://stellar.expert/explorer/testnet/tx/3dcac2efa17c8ee00ab11ee0e4d9e56b8bdcf6b98309b29678aa5855f09aa563) |
 | Society | [`CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E`](https://stellar.expert/explorer/testnet/contract/CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E) |
 
-`npm run verify` reads all 1,000 books from the ledger and checks that the money matches. `npm run thousand` repeats the whole test in about ten minutes. We measured both fees within the same hour, because the network changes its rates: the same payment with 20 members cost 0.136 XLM earlier that day.
+`npm run verify` reads all 1,000 books from the ledger and checks that the money matches. `npm run thousand` repeats the whole test in about ten minutes. I measured both fees within the same hour, because the network changes its rates: the same payment with 20 members cost 0.136 XLM earlier that day.
 
 ## How it works
 
 1. **Three or more officers and fixed rules.** Founding a society creates its own contract. The price of a stamp, the waiting period and the number of approvals can never change. No officer can do anything alone: admitting a member needs the same number of officers as approving a claim.
 2. **Members buy stamps.** One stamp is one member's gift to one funeral. Unused stamps are still the member's money and can be cashed in on any day.
 3. **A death is reported.** The report names the person, the funeral director, the director's fee and the family's account.
-4. **Officers check the papers.** Two must approve. An officer cannot approve a claim that pays them or comes from their own book.
+4. **Officers check the papers.** In the practice society two must approve; a society can ask for more. An officer cannot approve a claim that pays them or comes from their own book.
 5. **Members can stop it.** During the objection window, enough objections end the claim, even after the officers approved it. When the window closes, objections close with it.
 6. **Anyone sends the payment.** The contract pays the director first and the family receives the rest.
 
@@ -79,6 +81,7 @@ Live on testnet, and used by the commands above:
 Not done, or not proven:
 
 - **Testnet only.** The contract has tests but has had no outside audit. Do not use it with real money.
+- **Members can leave before a payment.** Stamps can be cashed in on any day, also after a death is reported or approved, so the payout can shrink until it is sent. If many members leave at once, the family may receive nothing after the director is paid. A member who empties a book starts the waiting period again.
 - **No cash in or out.** A real society needs a local partner to turn cash into stamps. This version does not connect to one.
 - **Nobody from a real society has used it yet.** The need comes from published reports, not from our own interviews.
 - **Varial wallet (formerly Freighter).** The app supports it, but we have only tested the accounts it creates in the browser.
@@ -108,7 +111,7 @@ Every transaction of the practice society is listed in [`deployments/demo.json`]
 | `npm run verify` | Recounts the two societies above. Add an address to recount another |
 | `npm run thousand` | A funeral in a society of 1,000 members. Add a number for another size |
 | `npm test` | Type checks and SDK tests |
-| `cargo test` | Contract tests, including random histories that must always add up |
+| `cargo test` | Contract tests, including random histories that must always add up. Needs Rust from [rustup](https://rustup.rs), which installs the right version by itself |
 
 To rebuild the contract you need Rust and the Stellar CLI 30.0.1: `scripts/build-contract.sh`. To upload your own copy, create a key with `stellar keys generate me --network testnet --fund` and run `scripts/upload.sh me`.
 

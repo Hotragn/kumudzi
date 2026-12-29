@@ -29,7 +29,7 @@ export function HomePage() {
     <div className="home">
       <section className="hero">
         <div>
-          <h1>When someone dies, the money to take them home is already there.</h1>
+          <h1>When someone dies, nobody has to go round collecting money.</h1>
           <p className="lead">
             Kumudzi runs a burial society without a treasurer. Members prepay a few funerals in stamps. When a death is
             confirmed, one stamp is used in every book, and the money goes straight to the funeral director and the
@@ -76,8 +76,8 @@ export function HomePage() {
           <article>
             <h3>Dunoon, Cape Town</h3>
             <p>
-              About 1,000 members of a Malawian funeral association give R50 each time one of them dies, so that a body
-              can go home. Who has paid is tracked in a PDF sent over WhatsApp. In one year the association stayed away
+              About 1,000 members of a Malawian funeral association give R50 each time one of them dies, for a
+              local burial or to send the body home. Who has paid is tracked in a PDF sent over WhatsApp. In one year the association stayed away
               from about 15 funerals because the member was behind on payments.
             </p>
             <a href="https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead">
