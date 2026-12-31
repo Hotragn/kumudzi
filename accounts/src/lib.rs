@@ -11,7 +11,8 @@
 mod test;
 
 use soroban_sdk::{
-    contract, contractimpl, contracttype, vec, Address, Bytes, BytesN, Env, IntoVal, Map, Val, Vec,
+    contract, contractimpl, contracttype, vec, Address, Bytes, BytesN, ContractExecutable, Env, IntoVal, Map,
+    Val, Vec,
 };
 
 /// Someone who can sign for an account, as OpenZeppelin's contract stores it.
@@ -45,7 +46,10 @@ impl Accounts {
     /// passkey is the only one that can sign for it.
     pub fn open(env: Env, passkey: BytesN<65>) -> Address {
         let storage = env.storage().instance();
-        storage.extend_ttl(TTL / 2, TTL);
+        env.deployer()
+            .extend_ttl_for_contract_instance(env.current_contract_address(), KEEP - 17_280, KEEP);
+        env.deployer()
+            .extend_ttl_for_code(env.current_contract_address(), KEEP - 17_280, KEEP);
         let code: BytesN<32> = storage.get(&Key::Code).unwrap();
         let verifier: Address = storage.get(&Key::Verifier).unwrap();
         let signers = vec![&env, Signer::External(verifier, passkey.clone().into())];
@@ -53,7 +57,7 @@ impl Accounts {
         let arguments: Vec<Val> = (signers, policies).into_val(&env);
         env.deployer()
             .with_current_contract(salt(&env, passkey))
-            .deploy_v2(code, arguments)
+            .deploy_contract(ContractExecutable::Wasm(code), arguments)
     }
 
     /// Where the account of this passkey is, or would be.
@@ -64,8 +68,8 @@ impl Accounts {
     }
 }
 
-/// In ledgers, about 170 days.
-const TTL: u32 = 3_000_000;
+/// In ledgers, about 170 days. Whoever opens an account keeps this contract on the ledger too.
+const KEEP: u32 = 3_000_000;
 
 fn salt(env: &Env, passkey: BytesN<65>) -> BytesN<32> {
     env.crypto().sha256(&passkey.into()).into()

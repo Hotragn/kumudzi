@@ -3,8 +3,8 @@
 //! Members buy stamps in advance. One stamp is one member's gift to one
 //! funeral. When a death is confirmed, one stamp is used in every live book and
 //! the money goes to the funeral director and the family. Members can take unused
-//! stamps back as money after a notice, so nobody can leave between a death and
-//! its payment.
+//! stamps back as money after a notice, so nobody who hears of a death can leave
+//! before it is paid.
 //!
 //! Books are not touched when a funeral is paid. Each one stores the number of
 //! the last funeral its stamps reach, and the society counts how many books end
@@ -42,7 +42,8 @@ impl Society {
         if rules.objections == 0 {
             return Err(Error::BadObjections);
         }
-        if !(rules.window..=LONGEST_NOTICE).contains(&rules.notice) {
+        // Shorter, and somebody could leave while a claim is still being paid.
+        if !(books::hold(&rules)..=LONGEST_NOTICE).contains(&rules.notice) {
             return Err(Error::BadNotice);
         }
         // One spare officer, so a claim can go ahead when it concerns one of them.
@@ -92,10 +93,12 @@ impl Society {
         books::cancel_notice(&env, &owner, &book)
     }
 
-    /// Pays the owner once the notice is over. Anyone can send this, so nobody
-    /// can hold a finished notice in reserve.
-    pub fn collect(env: Env, book: Address) -> Result<Book, Error> {
-        books::collect(&env, &book)
+    /// Pays the owner once the notice is over, unless a death has just been
+    /// confirmed. The cover of an owner who leaves ends with the notice, however
+    /// long they wait to collect.
+    pub fn collect(env: Env, owner: Address, book: Address) -> Result<Book, Error> {
+        owner.require_auth();
+        books::collect(&env, &owner, &book)
     }
 
     /// Covers one more relative. Their waiting period starts now.

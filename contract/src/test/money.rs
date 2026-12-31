@@ -84,8 +84,10 @@ proptest! {
                     let book = &books[b % books.len()];
                     let left = w.stamps_left(book);
                     let notice = w.society.book(book).given_notice().cloned();
-                    let over = notice.as_ref().is_some_and(|notice| notice.ends <= w.now());
-                    prop_assert_eq!(w.society.try_collect(book).is_ok(), over);
+                    let over = notice.as_ref().is_some_and(|notice| notice.ends <= w.now())
+                        && w.society.totals().held_until <= w.now();
+                    let owner = w.society.book(book).owner;
+                    prop_assert_eq!(w.society.try_collect(&owner, book).is_ok(), over);
                     if over {
                         let back = left.saturating_sub(notice.unwrap().keep);
                         prop_assert_eq!(w.stamps_left(book), left - back);
@@ -120,10 +122,11 @@ proptest! {
             }
             check(&w, &books, paid_out, paid_in);
         }
+        // Whatever has happened, a member can always get out within one hold and one notice.
+        w.wait(2 * WINDOW);
         for book in &books {
-            // Whatever has happened, a member can always get out within one notice.
             if w.society.book(book).given_notice().is_some_and(|notice| notice.ends <= w.now()) {
-                w.society.collect(book);
+                w.collect(book);
             }
             if w.stamps_left(book) > 0 {
                 w.leave(book);

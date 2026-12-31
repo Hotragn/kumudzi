@@ -7,10 +7,14 @@ import {
   TESTNET,
   addressOf,
   balanceOf,
+  findPasskeyAccount,
+  fund,
   isPerson,
   keySigner,
   matches,
   openAccount,
+  openPasskeyAccount,
+  passkeySigner,
   practiceDollar,
   type PersonDetails,
   type Practice,
@@ -18,6 +22,7 @@ import {
 } from '@kumudzi/sdk';
 import { Keypair } from '@stellar/stellar-sdk';
 import { useSyncExternalStore } from 'react';
+import { createPasskey, passkeyOf, savedPasskey, unlock, type SavedPasskey } from './passkey.ts';
 
 /** Somebody this device can act as. */
 export interface Account {
@@ -37,9 +42,17 @@ export interface Draft {
   window: number;
 }
 
+interface StoredAccount {
+  name: string;
+  /** With a passkey, this key only sends transactions and pays for them. It cannot touch the member's money. */
+  secret: string;
+  passkey?: SavedPasskey;
+  /** Somebody that a person plays on their own phone, to test a fund. */
+  standIn?: boolean;
+}
+
 interface Device {
-  /** A stand-in is a helper that somebody plays on their own phone, to test a fund. */
-  accounts: { name: string; secret: string; standIn?: boolean }[];
+  accounts: StoredAccount[];
   /** Names by address. */
   names: Record<string, string>;
   /** Everyone whose details this device was given. */
@@ -110,10 +123,10 @@ export function useDevice(): Device {
   );
 }
 
-const toAccount = ({ name, secret }: { name: string; secret: string }): Account => ({
-  name,
-  signer: keySigner(Keypair.fromSecret(secret)),
-});
+function toAccount({ name, secret, passkey }: Pick<StoredAccount, 'name' | 'secret' | 'passkey'>): Account {
+  const key = Keypair.fromSecret(secret);
+  return { name, signer: passkey ? passkeySigner(TESTNET, passkey.address, passkeyOf(passkey), key) : keySigner(key) };
+}
 
 /** Practice dollars every new account starts with. */
 const POCKET = 500n * UNIT;
@@ -126,13 +139,36 @@ export async function prepare(account: Account): Promise<Account> {
   return account;
 }
 
-/** Makes an account on this device and gives it practice money. */
+function remember(account: StoredAccount): Account {
+  const made = toAccount(account);
+  change(({ accounts }) => ({ accounts: [...accounts.filter((other) => toAccount(other).signer.address !== made.signer.address), account] }));
+  setName(made.signer.address, account.name);
+  return made;
+}
+
+/** Makes an account whose key stays in this browser, and gives it practice money. */
 export async function createAccount(name: string, standIn = false): Promise<Account> {
   const account = { name: name.trim(), secret: Keypair.random().secret(), standIn };
   await openAccount(TESTNET, toAccount(account).signer, POCKET);
-  change(({ accounts }) => ({ accounts: [...accounts, account] }));
-  setName(toAccount(account).signer.address, account.name);
-  return toAccount(account);
+  return remember(account);
+}
+
+/** Makes an account that a passkey unlocks. */
+export async function createPasskeyAccount(name: string): Promise<Account> {
+  const { credential, publicKey } = await createPasskey(name.trim());
+  const payer = Keypair.random();
+  const address = await openPasskeyAccount(TESTNET, publicKey, payer, POCKET);
+  return remember({ name: name.trim(), secret: payer.secret(), passkey: savedPasskey(address, credential, publicKey) });
+}
+
+/** Finds the account of a passkey again, on a new phone or in a browser that was cleared. */
+export async function findAccount(name: string): Promise<Account> {
+  const answer = await unlock(crypto.getRandomValues(new Uint8Array(32)));
+  const found = await findPasskeyAccount(TESTNET, answer);
+  if (!found) throw new Error('There is no account for this passkey.');
+  const payer = Keypair.random();
+  await fund(TESTNET, payer.publicKey());
+  return remember({ name: name.trim(), secret: payer.secret(), passkey: savedPasskey(found.address, answer.credential, found.publicKey) });
 }
 
 export function accountsFor(fund: string, { accounts, practices }: Device): Account[] {

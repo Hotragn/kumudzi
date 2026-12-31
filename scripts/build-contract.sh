@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds wasm/kumudzi.wasm and the interface file the SDK reads.
+# Rebuilds the two contracts in wasm/ and the interface file the SDK reads.
 # Needs Rust and the Stellar CLI 30.0.1 or later.
 set -euo pipefail
 cd "$(dirname "$0")/.."

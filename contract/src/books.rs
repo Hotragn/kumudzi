@@ -3,7 +3,7 @@ use soroban_sdk::{token::TokenClient, Address, BytesN, Env, Vec};
 
 use crate::events::{Bought, Collected, Joined, NoticeCancelled, NoticeGiven};
 use crate::store;
-use crate::types::{Book, Error, Key, Notice, Person, Totals};
+use crate::types::{Book, Error, Key, Notice, Person, Rules, Totals};
 
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
@@ -56,6 +56,7 @@ pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) ->
         resumed: env.ledger().timestamp(),
         emptied: 0,
         lapsed: 0,
+        lapsed_from: 0,
         notice: Notice::default(),
         people: Vec::new(env),
     };
@@ -129,15 +130,13 @@ pub fn give_notice(env: &Env, owner: &Address, id: &Address, keep: u32) -> Resul
     Ok(book)
 }
 
-/// Possible only while the notice runs. Otherwise a member could hold a
-/// finished notice in reserve and take it back whenever nobody has died.
+/// Possible only while the notice runs. Its end is the end of the cover, and
+/// nobody can take that back when a death makes them wish to.
 pub fn cancel_notice(env: &Env, owner: &Address, id: &Address) -> Result<Book, Error> {
     let mut book = owned(env, owner, id)?;
-    if must_collect(env, &book, stamps_left(&store::totals(env), &book)) {
+    let Notice { ends, .. } = book.given_notice().ok_or(Error::NoNotice)?;
+    if *ends <= env.ledger().timestamp() {
         return Err(Error::NoticeOver);
-    }
-    if book.given_notice().is_none() {
-        return Err(Error::NoNotice);
     }
     book.notice = Notice::default();
     store::save(env, &Key::Book(id.clone()), &book);
@@ -146,12 +145,16 @@ pub fn cancel_notice(env: &Env, owner: &Address, id: &Address) -> Result<Book, E
 }
 
 /// Pays the owner what the notice was for, less the stamps funerals used since.
-pub fn collect(env: &Env, id: &Address) -> Result<Book, Error> {
-    let mut book = store::book(env, id)?;
+pub fn collect(env: &Env, owner: &Address, id: &Address) -> Result<Book, Error> {
+    let mut book = owned(env, owner, id)?;
     let mut totals = store::totals(env);
     let Notice { keep, ends } = book.given_notice().cloned().ok_or(Error::NoNotice)?;
-    if env.ledger().timestamp() < ends {
+    let now = env.ledger().timestamp();
+    if now < ends {
         return Err(Error::NoticeRunning);
+    }
+    if now < totals.held_until {
+        return Err(Error::Held);
     }
     book.notice = Notice::default();
     let stamps = stamps_left(&totals, &book).saturating_sub(keep);
@@ -172,6 +175,12 @@ pub fn collect(env: &Env, id: &Address) -> Result<Book, Error> {
         &(rules.stamp * stamps as i128),
     );
     Ok(book)
+}
+
+/// How long nobody can collect after a claim is approved: the time to object,
+/// and as long again for somebody to send the payment.
+pub fn hold(rules: &Rules) -> u64 {
+    2 * rules.window
 }
 
 pub fn add_person(env: &Env, owner: &Address, id: &Address, seal: BytesN<32>) -> Result<Book, Error> {
@@ -224,6 +233,7 @@ fn resume(env: &Env, totals: &Totals, book: &mut Book) {
     let ended = cover_ended(env, totals, book).unwrap_or(now);
     // Someone who gave to every funeral so far does not have to wait again.
     let gave_to_all = book.until == totals.funerals && ended == store::turn(env, book.until).paid_at;
+    book.lapsed_from = book.resumed;
     book.lapsed = ended;
     book.notice = Notice::default();
     for i in 0..book.people.len() {
@@ -279,7 +289,7 @@ fn move_end(env: &Env, totals: &mut Totals, book: &mut Book, change: i64) {
         count_end(env, book.until, -1);
         totals.active -= 1;
     }
-    book.until = (book.until as i64 + change) as u32;
+    book.until = u32::try_from(book.until as i64 + change).unwrap();
     if book.until > totals.funerals {
         count_end(env, book.until, 1);
         totals.active += 1;

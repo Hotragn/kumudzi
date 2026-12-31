@@ -37,6 +37,8 @@ pub struct Totals {
     pub claims: u32,
     /// Paid out on paper but not yet received, because an account could not take it.
     pub unsent: i128,
+    /// Nobody can collect before this time, because a claim was approved.
+    pub held_until: u64,
 }
 
 /// One household's membership.
@@ -53,7 +55,8 @@ pub struct Book {
     pub resumed: u64,
     /// When a notice to leave ended the cover of a book that is now empty, or zero.
     pub emptied: u64,
-    /// When the stretch of cover before this one ended, or zero.
+    /// When the stretch of cover before this one began and ended, or zero.
+    pub lapsed_from: u64,
     pub lapsed: u64,
     pub notice: Notice,
     /// The holder first, then the relatives they cover.
@@ -221,7 +224,7 @@ pub enum Error {
     AlreadyAnswered = 21,
     /// This claim is no longer waiting for an answer.
     ClaimClosed = 22,
-    /// Only members with stamps who have finished the waiting period can object.
+    /// Only members who are covered and have finished the waiting period can object.
     CannotObject = 23,
     /// The claim does not have enough approvals yet.
     NotApproved = 24,
@@ -237,7 +240,7 @@ pub enum Error {
     TooManyReports = 29,
     /// The society cannot pay itself. Name the director's and the family's own accounts.
     BadPayee = 30,
-    /// The notice must be at least as long as the time to object, and at most a year.
+    /// The notice must be at least twice as long as the time to object, and at most a year.
     BadNotice = 31,
     /// Nobody has asked for money back from this book.
     NoNotice = 32,
@@ -247,4 +250,6 @@ pub enum Error {
     NoticeOver = 34,
     /// This book is leaving, so it takes no new stamps. The owner can cancel the notice.
     Leaving = 35,
+    /// A death was just confirmed, so nobody can collect until the funeral is paid.
+    Held = 36,
 }

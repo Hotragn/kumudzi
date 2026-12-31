@@ -8,11 +8,12 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes } from '@noble/hashes/utils.js';
-import { Address, Contract, Keypair, buildAuthorizationEntryPreimage, xdr } from '@stellar/stellar-sdk';
+import { Address, Contract, Keypair, buildAuthorizationEntryPreimage, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { fund, openAccount, practiceDollar } from './dollars.ts';
+import { invoke, look } from './invoke.ts';
 import type { Network } from './network.ts';
 import { RoomyServer } from './rpc.ts';
 import { keySigner, type Signer } from './signer.ts';
-import { invoke, look } from './invoke.ts';
 
 /** What a device answers when somebody unlocks a passkey. */
 export interface Assertion {
@@ -97,9 +98,26 @@ function compact(der: Uint8Array) {
   return signature.hasHighS() ? new p256.Signature(signature.r, p256.Point.Fn.neg(signature.s)) : signature;
 }
 
-/** Opens the account of a passkey, which `payer` pays for. */
-export const openPasskeyAccount = (network: Network, publicKey: Uint8Array, payer: Keypair): Promise<string> =>
-  invoke<string>(network, keySigner(payer), network.accounts, 'open', [bytes(publicKey)]).then(({ value }) => value);
+/**
+ * Opens the account of a passkey and puts practice dollars in it. `payer` pays
+ * for the account. The dollars come from a second account, because one account
+ * can only send one transaction at a time.
+ */
+export async function openPasskeyAccount(network: Network, publicKey: Uint8Array, payer: Keypair, dollars: bigint): Promise<string> {
+  const bank = keySigner(Keypair.random());
+  const address = await look<string>(network, network.accounts, 'address', [bytes(publicKey)]);
+  await Promise.all([
+    fund(network, payer.publicKey()).then(() => invoke(network, keySigner(payer), network.accounts, 'open', [bytes(publicKey)])),
+    openAccount(network, bank, dollars).then(() =>
+      invoke(network, bank, practiceDollar(network).contractId(network.passphrase), 'transfer', [
+        new Address(bank.address).toScVal(),
+        new Address(address).toScVal(),
+        nativeToScVal(dollars, { type: 'i128' }),
+      ]),
+    ),
+  ]);
+  return address;
+}
 
 /**
  * Finds the account of a passkey on a phone that has never seen it. A signature

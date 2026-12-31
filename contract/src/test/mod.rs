@@ -42,13 +42,26 @@ pub fn rules(env: &Env, token: &Address) -> Rules {
 
 impl World {
     pub fn new() -> Self {
+        Self::with_notice(NOTICE)
+    }
+
+    pub fn with_notice(notice: u64) -> Self {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(START);
         let asset = env.register_stellar_asset_contract_v2(Address::generate(&env));
         let token = asset.address();
         let officers: std::vec::Vec<_> = (0..3).map(|_| Address::generate(&env)).collect();
-        let id = env.register(Society, (rules(&env, &token), Vec::from_slice(&env, &officers)));
+        let id = env.register(
+            Society,
+            (
+                Rules {
+                    notice,
+                    ..rules(&env, &token)
+                },
+                Vec::from_slice(&env, &officers),
+            ),
+        );
         World {
             society: SocietyClient::new(&env, &id),
             token: TokenClient::new(&env, &token),
@@ -122,7 +135,11 @@ impl World {
     pub fn leave(&self, book: &Address) {
         self.society.give_notice(&self.society.book(book).owner, book, &0);
         self.wait(NOTICE);
-        self.society.collect(book);
+        self.collect(book);
+    }
+
+    pub fn collect(&self, book: &Address) {
+        self.society.collect(&self.society.book(book).owner, book);
     }
 
     pub fn stamps_left(&self, book: &Address) -> u32 {

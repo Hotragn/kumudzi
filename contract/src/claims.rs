@@ -4,7 +4,7 @@ use soroban_sdk::{token::TokenClient, vec, Address, Env};
 use crate::books;
 use crate::events::{Approved, Objected, OfficerReplaced, Paid, Reported};
 use crate::store;
-use crate::types::{Book, Claim, Due, Error, Key, Payout, Person, Report, Rules, Stage, Totals};
+use crate::types::{Book, Claim, Due, Error, Key, Notice, Payout, Person, Report, Rules, Stage, Totals};
 
 /// A member's own reports of one death. Officers can report again after that.
 const MAX_REPORTS: u32 = 5;
@@ -71,8 +71,14 @@ pub fn approve(env: &Env, officer: &Address, id: u32) -> Result<Claim, Error> {
         return Err(Error::AlreadyAnswered);
     }
     claim.approvals.push_back(officer.clone());
-    if store::standing(&officers, &claim.approvals) >= store::rules(env).approvals {
-        claim.stage = Stage::Approved(env.ledger().timestamp());
+    let rules = store::rules(env);
+    if store::standing(&officers, &claim.approvals) >= rules.approvals {
+        let now = env.ledger().timestamp();
+        claim.stage = Stage::Approved(now);
+        // A report alone holds nobody's money, or one false report could lock the society.
+        let mut totals = store::totals(env);
+        totals.held_until = totals.held_until.max(now + books::hold(&rules));
+        store::set(env, &Key::Totals, &totals);
     }
     store::save(env, &Key::Claim(id), &claim);
     Approved {
@@ -100,7 +106,7 @@ pub fn object(env: &Env, owner: &Address, book_id: &Address, id: u32) -> Result<
         .people
         .iter()
         .any(|person| person.since + rules.waiting <= now);
-    if !waited || books::stamps_left(&store::totals(env), &book) == 0 {
+    if !waited || books::cover_ended(env, &store::totals(env), &book).is_some() {
         return Err(Error::CannotObject);
     }
     if claim.objections.contains(book_id) {
@@ -206,6 +212,10 @@ fn use_stamps(
     if report.person == 0 {
         // The holder has died. The stamps they left belong to the family.
         book.owner = report.family.clone();
+        // They never asked to leave. A notice that is over has ended the cover already.
+        if book.notice.ends > env.ledger().timestamp() {
+            book.notice = Notice::default();
+        }
     }
     store::save(env, &Key::Book(report.book.clone()), &book);
     Paid {
@@ -259,7 +269,7 @@ fn check_cover(env: &Env, totals: &Totals, book: &Book, person: &Person, died: u
     }
     let waiting = store::rules(env).waiting;
     let earlier = person.earlier.is_some_and(|since| died >= since + waiting);
-    if earlier && died < book.lapsed {
+    if earlier && (book.lapsed_from..book.lapsed).contains(&died) {
         return Ok(());
     }
     if died < person.since + waiting {

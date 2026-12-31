@@ -1,7 +1,8 @@
+use proptest::prelude::*;
 use soroban_sdk::{vec, Vec};
 
-use super::{World, STAMP, WAITING};
-use crate::Error;
+use super::{World, NOTICE, STAMP, WAITING, WINDOW};
+use crate::{Error, Report};
 
 #[test]
 fn stamps_are_paid_for_and_counted() {
@@ -181,4 +182,63 @@ fn filling_an_empty_book_does_not_erase_the_cover_before() {
     // Somebody else tops up the book before the family reports the death.
     w.society.buy_stamps(&long, &short, &1);
     w.society.report(&short, &covered);
+}
+
+#[test]
+fn a_gap_never_becomes_cover_however_often_the_book_is_filled() {
+    let w = World::new();
+    let (short, long) = (w.member(1), w.member(9));
+    w.wait(WAITING);
+    w.funeral(&long, 1);
+    w.wait(100);
+    let gap = w.death(&short, 1);
+    w.wait(100);
+    w.society.buy_stamps(&short, &short, &1);
+    w.leave(&short);
+    w.society.buy_stamps(&short, &short, &1);
+    let report = w.society.try_report(&short, &gap);
+    assert_eq!(report, Err(Ok(Error::StillWaiting)));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// Whatever a member does, a day without cover is never paid for.
+    #[test]
+    fn a_day_without_cover_stays_without_cover(
+        steps in prop::collection::vec((0..7u8, 0..2usize, 1..3u32, 0..5usize), 1..40),
+    ) {
+        let w = World::new();
+        let books = [w.member(1), w.member(2)];
+        let other = w.member(50);
+        let mut bare_days = std::vec![];
+        for (action, b, n, pause) in steps {
+            let book = &books[b];
+            match action {
+                0 => drop(w.society.try_buy_stamps(book, book, &n)),
+                1 => drop(w.society.try_give_notice(book, book, &(n - 1))),
+                2 => drop(w.society.try_cancel_notice(book, book)),
+                3 => drop(w.society.try_collect(book, book)),
+                4 if w.society.try_report(&other, &w.death(&other, n - 1)).is_ok() => {
+                    let claim = w.society.totals().claims - 1;
+                    w.approve(claim);
+                    w.wait(WINDOW);
+                    w.society.pay(&claim);
+                }
+                _ => w.wait([10, WINDOW, NOTICE, NOTICE + 7, WAITING][pause]),
+            }
+            let now = w.now();
+            for book in &books {
+                let left = w.society.book(book).given_notice().is_some_and(|n| n.keep == 0 && n.ends <= now);
+                if left || w.stamps_left(book) == 0 {
+                    bare_days.push((book, now));
+                }
+            }
+            w.wait(1);
+            for (book, day) in &bare_days {
+                let report = Report { died: *day, ..w.death(book, 1) };
+                prop_assert!(w.society.try_report(&w.officers[0], &report).is_err());
+            }
+        }
+    }
 }
