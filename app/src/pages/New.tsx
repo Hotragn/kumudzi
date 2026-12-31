@@ -1,8 +1,9 @@
 /** Starting a fund in three short screens: the fund, the people who confirm, and a last look. */
-import { Society, TESTNET, parseAmount, practiceDollar } from '@kumudzi/sdk';
+import { Society, TESTNET, newNamesKey, parseAmount, practiceDollar } from '@kumudzi/sdk';
 import { useEffect, useState, type ReactNode } from 'react';
-import { DAY, NO_DRAFT, addHelper, createAccount, ownAccount, rememberFund, saveDraft, useDevice } from '../device.ts';
+import { DAY, NO_DRAFT, addHelper, createAccount, ownAccount, rememberFund, rememberKey, saveDraft, useDevice } from '../device.ts';
 import { linkTo } from '../links.ts';
+import { useEnter } from '../parts/Enter.tsx';
 import { Action, Choice, Field, NAME, Share, Tick } from '../parts/ui.tsx';
 import { first, list, span } from '../words.ts';
 
@@ -11,6 +12,8 @@ const APPROVALS = 2;
 const OBJECTIONS = 2;
 /** Besides you. One more than has to confirm, so that a fund can go on when a request is about one of them. */
 const HELPERS = APPROVALS;
+/** Seconds to object in a fund that is only being tested. */
+const TEST_WINDOW = 60;
 
 const STEPS = ['', 'who', 'check'] as const;
 export type Step = (typeof STEPS)[number];
@@ -76,12 +79,14 @@ function Who() {
   const { name, you, helpers } = device.draft;
   const mine = ownAccount(device);
   const [short, setShort] = useState(false);
+  const { make, note } = useEnter(() => {});
   const missing = HELPERS - helpers.length;
   const fund = name.trim() || 'our fund';
 
   async function next() {
+    // First, because a phone only asks for a passkey right after a press.
+    if (!mine) await make(you);
     if (missing > 0) return setShort(true);
-    if (!mine) await createAccount(you);
     go('check');
   }
 
@@ -120,6 +125,7 @@ function Who() {
       ) : (
         <Field label="Your name" value={you} onChange={(event) => saveDraft({ you: event.target.value })} {...NAME} autoComplete="name" problem="Enter your name." />
       )}
+      {!mine && note}
       {helpers.map((person) => (
         <p className="helper" key={person.address}>
           <Tick /> {person.name}
@@ -147,7 +153,7 @@ function Who() {
 
 function Check() {
   const device = useDevice();
-  const { name, gift, helpers, waiting, window } = device.draft;
+  const { name, gift, helpers, waiting, window, notice } = device.draft;
   const mine = ownAccount(device);
 
   async function start() {
@@ -158,11 +164,13 @@ function Check() {
       stamp: parseAmount(gift),
       waiting: BigInt(waiting),
       window: BigInt(window),
+      notice: BigInt(notice),
       approvals: APPROVALS,
       objections: OBJECTIONS,
     };
     const { value } = await Society.found(TESTNET, mine.signer, rules, [mine.signer.address, ...helpers.map(({ address }) => address)]);
     rememberFund(value.id, rules.name);
+    rememberKey(value.id, newNamesKey());
     // The way back leads to the start page and not to a finished form.
     location.replace(`#/f/${value.id}`);
     saveDraft(NO_DRAFT);
@@ -170,9 +178,10 @@ function Check() {
 
   const facts = [
     ['When someone dies', `Each family gives $${gift}`],
-    ['Who confirms', `${list(['You', ...helpers.map((person) => person.name)])}. Two have to agree. If one is lost, the other two can choose somebody new.`],
-    ['Then', `Everyone has ${span(window)} to say if something is wrong. Two objections stop the payment.`],
+    ['Who confirms', `${list(['You', ...helpers.map((person) => person.name)])}. Two have to agree. If one of you can no longer do it, the other two choose somebody new.`],
+    ['Then', `Everyone has ${span(window)} to say if something is wrong. Two objections stop the payment, or one member in ten in a big fund. The family it is about can stop it alone.`],
     ['New people', waiting ? `Covered after ${span(waiting)}` : 'Covered at once'],
+    ['Leaving', `What you have not used is yours. It comes back ${span(notice)} after you ask, so nobody can empty the fund when somebody has died.`],
   ];
   return (
     <Screen
@@ -210,14 +219,23 @@ function Check() {
         <Choice
           label="Time to say that something is wrong"
           value={window}
-          onChange={(value) => saveDraft({ window: value })}
+          // Money may only come back after two such times, so that nobody gets out before a request is settled.
+          onChange={(value) => saveDraft({ window: value, notice: value === TEST_WINDOW ? 2 * TEST_WINDOW : NO_DRAFT.notice })}
           options={[
-            { value: 60, label: '1 minute' },
+            { value: TEST_WINDOW, label: '1 minute' },
             { value: DAY, label: '1 day' },
             { value: 2 * DAY, label: '2 days' },
           ]}
         />
         <p className="note">Choose one minute only to test it.</p>
+        {window !== TEST_WINDOW && (
+          <Choice
+            label="Money you ask back returns after"
+            value={notice}
+            onChange={(value) => saveDraft({ notice: value })}
+            options={[14, 30, 60].map((days) => ({ value: days * DAY, label: `${days} days` }))}
+          />
+        )}
       </details>
     </Screen>
   );

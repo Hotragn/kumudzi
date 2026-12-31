@@ -1,7 +1,8 @@
-/** Lets a visitor try to take the practice money. Both attempts go to the real contract. */
-import { TESTNET, addressOf, ledgerTime, paperHash, practiceActor } from '@kumudzi/sdk';
+/** Lets a visitor try to take the practice money. Every attempt goes to the real contract. */
+import { NEIGHBOURS, TESTNET, addressOf, ledgerTime, paperHash, practiceActor, type Claim, type Practice } from '@kumudzi/sdk';
 import { useState, type ReactNode } from 'react';
-import { messageOf } from '../words.ts';
+import { Cloth } from '../cloth.tsx';
+import { messageOf, span } from '../words.ts';
 import { useFundParts } from './fund.ts';
 import { Action, Cross, Done, Sheet, Tick } from './ui.tsx';
 
@@ -24,28 +25,39 @@ export interface Attempts {
   daniel?: string;
   /** The answer to confirming a false claim by yourself. */
   claim?: string;
-  /** Set if the fund did not even take the claim, because you have no money in it. */
-  claimless?: boolean;
+  /** The answer to wanting your own money before the next funeral. */
+  own?: string;
+}
+
+/** The request that says Daniel has died. Only a visitor who wants his money sends one. */
+export const isFalse = ({ report }: Claim, practice?: Practice) => !!practice && report.book === addressOf(practiceActor(practice.actors, 'daniel'));
+
+/** Whether everything here has been tried, or cannot be tried any more. */
+export function useTriedAll({ daniel, claim, own }: Attempts): boolean {
+  const { claims, practice, mine } = useFundParts();
+  const closed = [...claims.values()].some((other) => isFalse(other, practice) && other.stage.tag === 'Stopped');
+  return !!daniel && !!claim && closed && (!!own || !mine?.left || !!mine.asked);
 }
 
 export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTried(next: Attempts): void; onClose(): void }) {
-  const { society, me, practice, claims, refresh, members, worth, totals, firstOf } = useFundParts();
+  const { society, me, mine, practice, claims, refresh, members, worth, totals, rules } = useFundParts();
   const [sent, setSent] = useState(false);
+  const done = useTriedAll(tried);
   const you = me!.signer.address;
   const daniel = addressOf(practiceActor(practice!.actors, 'daniel'));
-  const share = members.find(({ id }) => id === daniel)?.left ?? 0;
-  const [id, claim] = [...claims].find(([, { report }]) => report.book === you) ?? [];
+  const his = members.find(({ id }) => id === daniel)?.left ?? 0;
+  const [id, claim] = [...claims].find(([, other]) => isFalse(other, practice)) ?? [];
   const closed = claim?.stage.tag === 'Stopped';
 
   async function takeDaniels() {
-    onTried({ daniel: await turnedDown(/owner of the book can do/i, () => society.cashIn(me!.signer, daniel, share)) });
+    onTried({ daniel: await turnedDown(/owner of the book can do/i, () => society.giveNotice(me!.signer, daniel, 0)) });
   }
 
   async function claimFalsely() {
     let mine = id;
     if (mine === undefined) {
       const report = {
-        book: you,
+        book: daniel,
         person: 0,
         died: await ledgerTime(TESTNET),
         director: you,
@@ -53,21 +65,20 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
         family: you,
         papers: paperHash(new Uint8Array()),
       };
-      try {
-        mine = (await society.report(me!.signer, report)).value;
-      } catch (cause) {
-        if (!(cause instanceof Error) || !/had no stamps on the date/i.test(cause.message)) throw cause;
-        onTried({ claim: messageOf(cause), claimless: true });
-        return;
-      }
+      mine = (await society.report(me!.signer, report)).value;
     }
     setSent(true);
     onTried({ claim: await turnedDown(/cannot approve a claim that pays them|no longer waiting/i, () => society.approve(me!.signer, mine)) });
     await refresh();
   }
 
-  const against = claim?.objections.map(firstOf).join(' and ');
-  if (tried.daniel && tried.claim && (closed || tried.claimless)) {
+  async function takeYourOwn() {
+    await society.giveNotice(me!.signer, you, 0);
+    onTried({ own: await turnedDown(/notice is still running/i, () => society.collect(me!.signer, you)) });
+    await refresh();
+  }
+
+  if (done) {
     return (
       <Sheet title="You could not take it" onClose={onClose} foot={<Done onClose={onClose}>Back to the fund</Done>}>
         <div className="moment">
@@ -78,15 +89,20 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
         </div>
         <ul className="answers calm">
           <li>
-            <Cross /> Daniel’s money: only Daniel can take it out.
+            <Cross /> Daniel’s money: only Daniel can ask for it.
           </li>
           <li>
-            <Cross /> The false claim: {tried.claimless ? 'your family has no money in the fund, so it cannot ask for any.' : `you cannot confirm your own, and ${against} said it is not true.`}
+            <Cross /> Saying that Daniel died: you cannot confirm a request that pays you, and Daniel said that he is alive.
           </li>
+          {tried.own && (
+            <li>
+              <Cross /> Leaving before the next funeral: your own money comes back, but not at once.
+            </li>
+          )}
         </ul>
         <p>The same rules stop whoever started the fund.</p>
         <p className="note">
-          Two dishonest people who confirm could still lie together. That is why everyone sees each request and can object, and why you choose people you would trust with your house keys.
+          What is left is a lie that two people who confirm tell together, about somebody who cannot answer. That is why everyone sees each request and can object, and why you choose people you would trust with your house keys.
         </p>
       </Sheet>
     );
@@ -94,10 +110,10 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
 
   return (
     <Sheet title="Try to take the money" onClose={onClose}>
-      <p>There is {worth(totals.stamps)} in the fund. Here are two ways to go for it. The fund’s own rules answer, not this page.</p>
+      <p>There is {worth(totals.stamps)} in the fund. Here are three ways to go for it. The fund’s own rules answer, not this page.</p>
 
       <section className="attempt">
-        <h2>Take Daniel’s {worth(share)}</h2>
+        <h2>Take Daniel’s {worth(his)}</h2>
         {tried.daniel ? (
           <Refusal>{tried.daniel}</Refusal>
         ) : (
@@ -108,32 +124,53 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
       </section>
 
       <section className="attempt">
-        <h2>Claim {worth(totals.active)} for a death that did not happen</h2>
+        <h2>Say that Daniel has died, and collect {worth(totals.active)}</h2>
         {tried.claim ? (
           <>
             <Refusal>{tried.claim}</Refusal>
             {closed ? (
-              <p className="note">{against} said it is not true, so the claim is closed.</p>
+              <p className="alive" role="status">
+                <Cloth place={PLACE_OF_DANIEL} />
+                <span>
+                  <b>Daniel:</b> “I am alive.” His word alone closed the request.
+                </span>
+              </p>
             ) : (
-              !tried.claimless && (
-                <p className="note">
-                  <span className="spinner" aria-hidden="true" /> The claim is still open, and your neighbours can see it. They are looking at it now.
-                </p>
-              )
+              <p className="note">
+                <span className="spinner" aria-hidden="true" /> The request is still open, and everybody can see it. Daniel too.
+              </p>
             )}
           </>
         ) : (
           <>
-            <p className="note">You say that you died, and ask for the money to come to you.</p>
-            <Action kind="soft" act={claimFalsely} doing={sent ? 'Confirming it yourself' : 'Sending the claim'}>
-              Send a false claim
+            <p className="note">You ask for the money to come to you.</p>
+            <Action kind="soft" act={claimFalsely} doing={sent ? 'Confirming it yourself' : 'Sending the request'}>
+              Say that he died
             </Action>
           </>
         )}
       </section>
+
+      {!!mine?.left && (
+        <section className="attempt">
+          <h2>Leave with your own {worth(mine.left)} before the next funeral</h2>
+          {tried.own || mine.asked ? (
+            <>
+              <Refusal>{tried.own ?? 'You already asked for it.'}</Refusal>
+              <p className="note">It is yours, so it comes back {span(Number(rules.notice))} after you ask. In a real fund that is about 30 days. Until then it still helps.</p>
+            </>
+          ) : (
+            <Action kind="soft" act={takeYourOwn} doing="Asking for it">
+              Take it and go
+            </Action>
+          )}
+        </section>
+      )}
     </Sheet>
   );
 }
+
+const PLACE_OF_DANIEL = NEIGHBOURS.findIndex(({ id }) => id === 'daniel');
 
 const Refusal = ({ children }: { children: ReactNode }) => (
   <p className="refusal" role="status">

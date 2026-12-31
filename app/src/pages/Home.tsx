@@ -130,6 +130,16 @@ export function HomePage() {
         </p>
       </section>
 
+      <section className="why">
+        <h2>It works for a street, and for a thousand people</h2>
+        <p>
+          We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. When somebody dies there, all 1,000 give in one payment, and it costs exactly the same network fee as in a fund of 20.
+        </p>
+        <p>
+          Members do not have to live in one place. In the practice fund, Isaac pays from London in pounds, and his money arrives in dollars in the same moment.
+        </p>
+      </section>
+
       <section className="questions">
         <h2>Fair questions</h2>
         <details>
@@ -144,19 +154,17 @@ export function HomePage() {
         </details>
         <details>
           <summary>What if I want to leave?</summary>
-          <p>Take out what is left of your money, on any day. You do not have to ask. This also means that a family can leave between a death and the payment, and then that funeral receives less.</p>
+          <p>Ask for what is left of your money on any day. Nobody has to agree. In a real fund it comes back after about 30 days, and until then you still give and are still covered. So nobody can empty the fund when they hear that somebody has died.</p>
         </details>
         <details>
           <summary>What if two people lie together?</summary>
           <p>
-            The people who confirm could do that. So everybody in the fund sees each request, and has time to say that something is wrong before any money moves. Enough objections close it, and if somebody asks again, everybody sees that too. Choose people you would trust with your house keys.
+            The people who confirm could do that. So everybody in the fund sees each request, and has time to say that something is wrong before any money moves. Enough objections close it. And if they say that you have died, you can stop it alone. What is left is two people lying about somebody who cannot answer, so choose people you would trust with your house keys.
           </p>
         </details>
         <details>
-          <summary>Does it work for a big group?</summary>
-          <p>
-            Yes. We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. Paying a funeral cost exactly the same network fee there as in a fund of 20.
-          </p>
+          <summary>Who can see our names?</summary>
+          <p>Only people with your fund’s invitation. Names and birth dates are locked with a key that is inside that link. Anybody else sees the amounts, and account codes in place of names.</p>
         </details>
         <details>
           <summary>Is this real money?</summary>
@@ -168,7 +176,9 @@ export function HomePage() {
         </details>
         <details>
           <summary>What if I lose my phone?</summary>
-          <p>In this version, your account lives on your phone and is lost with it. That has to be solved before anybody trusts it with real money.</p>
+          <p>
+            You open your account with your fingerprint, your face or your screen lock. If your phone keeps passkeys in your Google or Apple account, sign in on the new phone, open the fund’s invitation, and choose “I already have an account”. On a device without passkeys, the key stays in the browser and is lost with it.
+          </p>
         </details>
       </section>
 

@@ -1,19 +1,19 @@
 /** The one thing to do now. It stays at the bottom of a phone, under the thumb. */
-import { PRACTICE } from '@kumudzi/sdk';
+import { PRACTICE, addressOf, practiceActor } from '@kumudzi/sdk';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { capital, count, first, list, span, spell } from '../words.ts';
 import { isInvolved, stateOf } from '../rules.ts';
 import { useFundParts } from './fund.ts';
-import { usePracticeJoin } from './Money.tsx';
+import { usePracticeJoin, when } from './Money.tsx';
 import { InviteButton } from './People.tsx';
 import { useAbout } from './Request.tsx';
-import type { Attempts } from './Steal.tsx';
+import { useTriedAll, type Attempts } from './Steal.tsx';
 import { Action } from './ui.tsx';
 
 export type Open =
-  | { sheet: 'join' | 'ask' | 'account' | 'check' | 'steal' | 'take' }
+  | { sheet: 'join' | 'ask' | 'account' | 'check' | 'steal' | 'take' | 'replace' }
   | { sheet: 'request' | 'paid'; claim: number }
-  | { sheet: 'person' | 'add' | 'report'; member: string }
+  | { sheet: 'person' | 'add' | 'cover' | 'report'; member: string }
   | { sheet: 'let-in'; address: string; name: string };
 
 export function Bar({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
@@ -70,7 +70,9 @@ export function NextStep(step: Step) {
 }
 
 function PracticeStep({ tried, started, onStart, open }: Step) {
-  const { mine, claims, worth, totals } = useFundParts();
+  const { mine, claims, worth, totals, practice, now } = useFundParts();
+  const triedAll = useTriedAll(tried);
+  const ruth = addressOf(practiceActor(practice!.actors, 'ruth'));
   const join = usePracticeJoin();
 
   if (!mine) {
@@ -96,7 +98,7 @@ function PracticeStep({ tried, started, onStart, open }: Step) {
     );
   }
   if (totals.funerals === 0) {
-    const [id] = [...claims].find(([, { report }]) => report.book !== mine.id) ?? [];
+    const [id] = [...claims].find(([, { report }]) => report.book === ruth) ?? [];
     return id === undefined ? (
       <Bar title="Months go by.">
         <Wait>Then Ruth writes to the fund.</Wait>
@@ -105,7 +107,7 @@ function PracticeStep({ tried, started, onStart, open }: Step) {
       <PracticeRequest id={id} open={open} />
     );
   }
-  if (!tried.daniel || !tried.claim) {
+  if (!triedAll) {
     return (
       <Bar title="Is the rest safe?" action={<Go onClick={() => open({ sheet: 'steal' })}>Try to take it</Go>}>
         There is still {worth(totals.stamps)} in the fund. See whether you can get at it.
@@ -121,17 +123,11 @@ function PracticeStep({ tried, started, onStart, open }: Step) {
         </a>
       }
     >
-      {mine.left > 0 ? (
-        <>
-          Your {worth(mine.left)} is still yours, and you can{' '}
-          <button type="button" className="inline" onClick={() => open({ sheet: 'take' })}>
-            take it out
-          </button>{' '}
-          on any day.
-        </>
-      ) : (
-        'You took your money out, and nobody had to agree.'
-      )}
+      {!mine.left
+        ? 'You left, and what you had not used came back to you. Nobody had to agree.'
+        : mine.asked
+          ? `Your ${worth(mine.asked.back)} ${mine.asked.ends > now ? `comes back to you ${when(mine.asked.ends, now)}` : 'is ready for you, further down'}.`
+          : `Your ${worth(mine.left)} stays in the fund for the next funeral.`}
     </Bar>
   );
 }
@@ -175,7 +171,7 @@ function PracticeRequest({ id, open }: { id: number; open(next: Open): void }) {
 
 function RealStep({ needed, open }: Step) {
   const fund = useFundParts();
-  const { mine, me, books, claims, confirms, worth, members, rules, officers } = fund;
+  const { mine, me, books, claims, confirms, worth, members, rules, officers, totals, now } = fund;
   const address = me?.signer.address;
   const going = [...claims].filter(([, claim]) => ['asking', 'waiting', 'ready'].includes(stateOf(claim, fund)));
   const [forYou] =
@@ -189,6 +185,14 @@ function RealStep({ needed, open }: Step) {
 
   // Being asked to confirm comes first, then what became of your answer, then your own place in the fund.
   if (forYou !== undefined) return <RequestBar id={forYou} forYou open={open} />;
+  const [aboutYou] = going.find(([, { report }]) => report.book === mine?.id && report.person === 0) ?? [];
+  if (aboutYou !== undefined) {
+    return (
+      <Bar title="Somebody says that you have died" action={<Go onClick={() => open({ sheet: 'request', claim: aboutYou })}>Look at it</Go>}>
+        If that is not true, you can stop it alone.
+      </Bar>
+    );
+  }
   const answered = going.find(([, claim]) => claim.approvals.includes(address!))?.[0];
   if (!mine && answered !== undefined) return <RequestBar id={answered} open={open} />;
   if (!mine) {
@@ -230,6 +234,9 @@ function RealStep({ needed, open }: Step) {
     );
   }
   if (going.length > 0) return <RequestBar id={going[0]![0]} open={open} />;
+  if (mine.asked && mine.asked.ends <= now && Number(totals.held_until) <= now) {
+    return <Bar title={`Your ${worth(mine.asked.back)} is ready`}>You asked for it back. Collect it under “Your money”.</Bar>;
+  }
   if (members.length === 1) {
     return (
       <Bar title="Now bring the others in" action={<InviteButton kind="main" />}>
@@ -242,7 +249,7 @@ function RealStep({ needed, open }: Step) {
 
 function RequestBar({ id, forYou, open }: { id: number; forYou?: boolean; open(next: Open): void }) {
   const fund = useFundParts();
-  const { claims, rules, firstOf, me, now } = fund;
+  const { claims, rules, toStop, firstOf, me, now } = fund;
   const claim = claims.get(id)!;
   const { died } = useAbout(claim);
   const state = stateOf(claim, fund);
@@ -253,7 +260,7 @@ function RequestBar({ id, forYou, open }: { id: number; forYou?: boolean; open(n
     const objections = claim.objections.length;
     return (
       <Bar title="The time to object is over." action={look(me ? 'Send the money' : 'See the request')}>
-        {objections ? `${count(objections, 'member', 'members')} objected, and it takes ${spell(rules.objections)} to stop it.` : 'Nobody objected.'} The money can go now.
+        {objections ? `${count(objections, 'member', 'members')} objected, and it takes ${spell(toStop)} to stop it.` : 'Nobody objected.'} The money can go now.
       </Bar>
     );
   }

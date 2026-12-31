@@ -25,3 +25,18 @@ export function stateOf(claim: Claim, { rules, books, now }: { rules: Pick<Rules
   if (stage.tag === 'Reported') return 'asking';
   return now < Number(stage.values[0] + rules.window) ? 'waiting' : 'ready';
 }
+
+/** Money that a family asked back and that has not returned yet. */
+export interface Asked {
+  /** How many funerals' worth comes back, if none happens before. */
+  back: number;
+  /** When, in seconds. */
+  ends: number;
+  /** All of it, so that the family is not covered after that. */
+  leaving: boolean;
+}
+
+export function askedOf({ notice }: Pick<Book, 'notice'>, left: number): Asked | undefined {
+  const back = left - notice.keep;
+  return notice.ends > 0n && back > 0 ? { back, ends: Number(notice.ends), leaving: notice.keep === 0 } : undefined;
+}

@@ -41,15 +41,44 @@ export async function createPasskey(name: string): Promise<{ credential: string;
   return { credential: encode(new Uint8Array(made.rawId)), publicKey: key.slice(-POINT) };
 }
 
+/**
+ * Safari only asks for a passkey soon after a tap, and by then the network may
+ * have taken too long. This gives the person something to tap.
+ */
+function onTap<T>(ask: () => Promise<T>, refused: unknown): Promise<T> {
+  const dialog = document.createElement('dialog');
+  dialog.innerHTML = '<div class="body"><h1>Confirm that it is you</h1><p>Your device asks for your fingerprint, your face or its screen lock.</p><button class="main">Confirm</button> <button class="plain">Cancel</button></div>';
+  const [confirm, cancel] = dialog.querySelectorAll('button');
+  return new Promise<T>((resolve, reject) => {
+    confirm!.onclick = () => {
+      // The question has to come before anything else, or the tap no longer counts.
+      ask().then(resolve, reject);
+      dialog.close('asked');
+    };
+    cancel!.onclick = () => dialog.close();
+    dialog.onclose = () => {
+      dialog.remove();
+      if (dialog.returnValue !== 'asked') reject(refused);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 /** Asks for a passkey. Without a credential, the phone offers every one it has for this site. */
 export async function unlock(challenge: Uint8Array, credential?: string): Promise<Assertion & { credential: string }> {
-  const answer = (await navigator.credentials.get({
-    publicKey: {
-      challenge: challenge as BufferSource,
-      userVerification: 'required',
-      allowCredentials: credential ? [{ type: 'public-key', id: decode(credential) }] : [],
-    },
-  })) as PublicKeyCredential;
+  const ask = () =>
+    navigator.credentials.get({
+      publicKey: {
+        challenge: challenge as BufferSource,
+        userVerification: 'required',
+        allowCredentials: credential ? [{ type: 'public-key', id: decode(credential) }] : [],
+      },
+    }) as Promise<PublicKeyCredential>;
+  const answer = await ask().catch((refused: Error) => {
+    if (refused.name !== 'NotAllowedError' || navigator.userActivation?.isActive) throw refused;
+    return onTap(ask, refused);
+  });
   const { authenticatorData, clientDataJSON, signature } = answer.response as AuthenticatorAssertionResponse;
   return {
     credential: encode(new Uint8Array(answer.rawId)),

@@ -1,32 +1,36 @@
 /** Somebody was asked to be one of the people who confirm a death. */
 import { useState } from 'react';
-import { createAccount, ownAccount, useDevice } from '../device.ts';
+import { ownAccount, useDevice } from '../device.ts';
 import { linkTo } from '../links.ts';
+import { useEnter } from '../parts/Enter.tsx';
 import { Action, Field, NAME, Share } from '../parts/ui.tsx';
 
-export function HelperPage({ fund, founder }: { fund: string; founder: string }) {
+/** `replacing` says whose place it is, if the fund has already started. */
+export function HelperPage({ fund, founder, replacing }: { fund: string; founder: string; replacing?: { fund: string; old: string } }) {
   const [name, setName] = useState('');
   const me = ownAccount(useDevice());
+  const { make, note } = useEnter(() => {});
+  const answer = me && (replacing ? linkTo('f', replacing.fund, 'replace', replacing.old, me.signer.address, me.name) : linkTo('new', 'add', me.signer.address, me.name));
   return (
     <div className="page start">
       <h1>{founder} asks for your help</h1>
       <p className="lead">
         {fund} is a fund that pays a family when someone dies. {founder} asks you to be one of the people who check that a death is true. Two of you have to agree. You never hold the money.
       </p>
-      {me ? (
+      {answer ? (
         <>
-          <Share link={linkTo('new', 'add', me.signer.address, me.name)} text={`Yes, I will help with ${fund}`}>
+          <Share link={answer} text={`Yes, I will help with ${fund}`}>
             Say yes and send it back to {founder}
           </Share>
-          <p className="note">{founder} opens your link, and then the fund can start.</p>
+          <p className="note">{founder} opens your link, and then {replacing ? 'you take over once two of them have agreed' : 'the fund can start'}.</p>
         </>
       ) : (
         <form>
           <Field label="Your name" value={name} onChange={(event) => setName(event.target.value)} {...NAME} autoComplete="name" problem="Enter the name they know you by." />
-          <Action submit act={() => createAccount(name)} doing="Getting you ready">
+          <Action submit act={() => make(name)} doing="Getting you ready">
             Continue
           </Action>
-          <p className="note">This makes an account on this device. It is a test version with play money.</p>
+          {note}
         </form>
       )}
     </div>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Book, Claim, Person, Stage } from '@kumudzi/sdk';
-import { coveredFrom, isInvolved, stateOf } from '../src/rules.ts';
+import { askedOf, coveredFrom, isInvolved, stateOf } from '../src/rules.ts';
 
 const DAY = 86_400n;
 const person = (since: bigint, buried = false) => ({ since, buried }) as Person;
@@ -23,6 +23,15 @@ test('a confirmed request can be paid only after the time to object', () => {
   assert.equal(at(approved, 1000), 'waiting');
   assert.equal(at(approved, 1000 + 86_400), 'ready');
   assert.equal(at({ tag: 'Stopped' }, 0), 'refused');
+});
+
+test('money asked back is what the notice does not keep, as long as it is still there', () => {
+  const asked = (keep: number, ends: bigint, left: number) => askedOf({ notice: { keep, ends } }, left);
+  assert.equal(asked(0, 0n, 4), undefined);
+  assert.deepEqual(asked(0, 900n, 4), { back: 4, ends: 900, leaving: true });
+  assert.deepEqual(asked(1, 900n, 4), { back: 3, ends: 900, leaving: false });
+  // Funerals used up what was asked for.
+  assert.equal(asked(2, 900n, 2), undefined);
 });
 
 test('a second request for the same death is settled', () => {

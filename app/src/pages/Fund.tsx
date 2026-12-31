@@ -4,20 +4,27 @@ import { useEffect, useRef, useState } from 'react';
 import { accountsFor, rememberFund, useDevice, type Account } from '../device.ts';
 import { Activity, useActivity } from '../parts/Activity.tsx';
 import { CheckSheet } from '../parts/Check.tsx';
-import { AddSheet, JoinSheet, TakeOutSheet } from '../parts/Money.tsx';
+import { AddSheet, CoverSheet, JoinSheet, Returning, TakeOutSheet } from '../parts/Money.tsx';
 import { NextStep, type Open } from '../parts/NextStep.tsx';
-import { AccountSheet, AskSheet, InviteButton, LetInSheet, PersonSheet } from '../parts/People.tsx';
+import { AccountSheet, AskSheet, InviteButton, LetInSheet, PersonSheet, ReplaceSheet } from '../parts/People.tsx';
 import { ReportSheet } from '../parts/Report.tsx';
 import { PaidSheet, RequestSheet, useAbout } from '../parts/Request.tsx';
-import { StealSheet, type Attempts } from '../parts/Steal.tsx';
+import { StealSheet, isFalse, type Attempts } from '../parts/Steal.tsx';
 import { Crowd, STREET_LIMIT, Street, type Family } from '../parts/Street.tsx';
 import { FundContext, useFundParts, type Fund } from '../parts/fund.ts';
 import { coveredFrom, stateOf, type RequestState } from '../rules.ts';
 import { useFund, useNow } from '../useFund.ts';
+import { useNames } from '../useNames.ts';
 import { capital, count, day, first, possessive, spell } from '../words.ts';
 import { Ahead, Filling } from './Try.tsx';
 
-export function FundPage({ id, asking }: { id: string; asking?: { address: string; name: string } }) {
+/** What a link asks one of the people who confirm to agree to. */
+interface Asks {
+  asking?: { address: string; name: string };
+  replacing?: { old: string; address: string; name: string };
+}
+
+export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
   const { society, snapshot, error, refresh } = useFund(id);
   const device = useDevice();
   const now = useNow();
@@ -27,6 +34,7 @@ export function FundPage({ id, asking }: { id: string; asking?: { address: strin
   const inFund = accounts.find(({ signer: { address } }) => snapshot?.books.has(address) || snapshot?.officers.includes(address));
   const me = chosen ?? inFund ?? accounts[0];
 
+  useNames(snapshot?.books, device.keys[id]);
   const name = snapshot?.rules.name;
   useEffect(() => {
     if (name) rememberFund(id, name);
@@ -53,7 +61,7 @@ export function FundPage({ id, asking }: { id: string; asking?: { address: strin
   const fund: Fund = { ...snapshot, id, society, me, practice, now, refresh };
   return (
     <FundContext value={fund}>
-      <Screen key={asking?.address} onMe={setChosen} asking={asking} offline={error} />
+      <Screen key={asking?.address ?? replacing?.address} onMe={setChosen} asking={asking} replacing={replacing} offline={error} />
     </FundContext>
   );
 }
@@ -77,13 +85,13 @@ function Opening({ name = 'Opening the fund' }: { name?: string }) {
 /** How long the coins take to leave the families before the result is shown. */
 const COINS_MS = 1700;
 
-function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: { address: string; name: string }; offline?: string }) {
+function Screen({ onMe, asking, replacing, offline }: { onMe(me: Account): void; offline?: string } & Asks) {
   const fund = useFundParts();
   const { id, society, me, practice, members, mine, totals, claims, rules, worth, show, officers } = fund;
-  const [open, setOpen] = useState<Open | undefined>(asking && { sheet: 'let-in', ...asking });
-  // A trial that ended with the false claim being closed does not ask for it again.
+  const [open, setOpen] = useState<Open | undefined>(asking ? { sheet: 'let-in', ...asking } : replacing && { sheet: 'replace' });
+  // A trial that ended with the false request being closed does not ask for it again.
   const [tried, setTried] = useState<Attempts>(() =>
-    practice && [...claims.values()].some(({ report, stage }) => report.book === me?.signer.address && stage.tag === 'Stopped') ? { daniel: 'Refused', claim: 'Refused' } : {},
+    [...claims.values()].some((claim) => isFalse(claim, practice) && claim.stage.tag === 'Stopped') ? { daniel: 'You tried this before.', claim: 'You tried this before.' } : {},
   );
   // A trial that is opened again goes on from where it was.
   const [started, setStarted] = useState(claims.size > 0);
@@ -112,7 +120,7 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
 
   const going = [...claims].filter(([, claim]) => ['asking', 'waiting', 'ready'].includes(stateOf(claim, fund)));
   // The family everybody is thinking of. A practice visitor hears about it only after pressing Continue.
-  const helping = claims.get(paying ?? going.find(([, { report }]) => !practice || (started && report.book !== address))?.[0] ?? -1)?.report.book;
+  const helping = claims.get(paying ?? going.find(([, claim]) => !practice || (started && !isFalse(claim, practice)))?.[0] ?? -1)?.report.book;
 
   const families: Family[] = members.map((member) => ({
     key: member.id,
@@ -194,10 +202,13 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
               <button type="button" className="soft" onClick={() => setOpen({ sheet: 'add', member: mine.id })}>
                 Put in
               </button>
-              <button type="button" className="soft" onClick={() => setOpen({ sheet: 'take' })} disabled={mine.left === 0}>
-                Take out
-              </button>
+              {!mine.asked && (
+                <button type="button" className="soft" onClick={() => setOpen({ sheet: 'take' })} disabled={mine.left === 0}>
+                  Take out
+                </button>
+              )}
             </div>
+            {mine.asked && <Returning from={mine} />}
             {!practice && (
               <button type="button" className="plain" onClick={() => setOpen({ sheet: 'report', member: mine.id })}>
                 Someone in my family has died
@@ -248,6 +259,11 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
           <button type="button" className="plain" onClick={() => setOpen({ sheet: 'check' })}>
             Check the money yourself
           </button>
+          {!practice && fund.confirms && (
+            <button type="button" className="plain" onClick={() => setOpen({ sheet: 'replace' })}>
+              Change who confirms
+            </button>
+          )}
           {!practice && (
             <button type="button" className="plain" onClick={() => setOpen({ sheet: 'account' })}>
               {me ? `You are ${me.name} here. Change` : 'Use an account you already have'}
@@ -280,10 +296,13 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
         <PersonSheet
           member={member}
           onAdd={me && (() => setOpen({ sheet: 'add', member: member.id }))}
+          onCover={!practice && member.yours && member.book.people.length < 12 ? () => setOpen({ sheet: 'cover', member: member.id }) : undefined}
           onReport={!practice && fund.confirms && !member.yours ? () => setOpen({ sheet: 'report', member: member.id }) : undefined}
           onClose={close}
         />
       )}
+      {open?.sheet === 'replace' && <ReplaceSheet chosen={replacing} onClose={close} />}
+      {open?.sheet === 'cover' && member && <CoverSheet family={member} onClose={close} />}
       {open?.sheet === 'add' && member && <AddSheet to={member} onClose={close} />}
     </div>
   );

@@ -6,9 +6,13 @@ import { list, messageOf, possessive, span } from '../src/words.ts';
 test("the contract's messages become words for families", () => {
   assert.equal(messageOf(new Error('Only the owner of the book can do this')), 'Only the person whose money it is can take it out.');
   // The words of the contract never reach a visitor.
-  for (const text of ['The society cannot pay itself. Name others.', 'No book has a stamp left, so there is nothing to pay']) {
+  for (const text of ['The society cannot pay itself. Name others.', 'No book has a stamp left, so there is nothing to pay', 'This book is leaving, so it takes no new stamps. The owner can cancel the notice.', 'The notice is over. Collect that money first.', 'Only members who are covered and have finished the waiting period can object.']) {
     assert.doesNotMatch(messageOf(new Error(text)), /society|book|stamp|officer|claim/i, text);
   }
+});
+
+test('a passkey that was refused is not called a network problem', () => {
+  assert.match(messageOf(new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')), /did not confirm that it was you/);
 });
 
 test('a lost connection, a refusal and an unknown outcome read differently', () => {

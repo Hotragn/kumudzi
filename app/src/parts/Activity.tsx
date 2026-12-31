@@ -57,15 +57,21 @@ export function Activity({ entries }: { entries?: Entry[] }) {
         return entry.payer === entry.book
           ? `${firstOf(entry.book)} put in ${worth(entry.stamps)}`
           : `${firstOf(entry.payer)} put in ${worth(entry.stamps)} for ${firstOf(entry.book)}`;
-      case 'cashed_in':
+      case 'notice_given':
+        return `${firstOf(entry.book)} asked for ${entry.keep ? 'some' : 'all'} of ${firstOf(entry.book) === 'You' ? 'your' : 'their'} money back`;
+      case 'notice_cancelled':
+        return `${firstOf(entry.book)} left the money in after all`;
+      case 'collected':
         return `${firstOf(entry.book)} took out ${worth(entry.stamps)}`;
       case 'reported':
-        // On the practice street, your only request is the false one.
-        if (practice && firstOf(entry.reporter) === 'You') return 'You sent a false claim';
+        if (practice && firstOf(entry.reporter) === 'You') return 'You said that Daniel has died';
         return `${firstOf(entry.reporter)} reported a death in ${entry.reporter === entry.book ? 'the family' : familyOf(entry.claim)}`;
       case 'approved':
         return `${firstOf(entry.officer)} confirmed it`;
       case 'objected':
+        if (entry.book === claims.get(entry.claim)?.report.book) {
+          return practice ? 'Daniel said that he is alive, so the request was closed' : `${firstOf(entry.book)} said that this is not true, so the request was closed`;
+        }
         return `${firstOf(entry.book)} said something is wrong${entry === closing(entry.claim) ? ', so the request was closed' : ''}`;
       case 'paid':
         return `${show(entry.amount)} was paid for a funeral in ${familyOf(entry.claim)}`;

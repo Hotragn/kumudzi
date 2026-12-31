@@ -1,8 +1,8 @@
 /** Putting money in, for yourself or for somebody else, and taking it out. */
-import { newPerson, sealOf, yourself } from '@kumudzi/sdk';
+import { newPerson, yourself, type PersonDetails } from '@kumudzi/sdk';
 import { useId, useState } from 'react';
-import { rememberPeople } from '../device.ts';
-import { count, span } from '../words.ts';
+import { findPerson, rememberPeople, useDevice } from '../device.ts';
+import { count, day, span } from '../words.ts';
 import { useFundParts, type Member } from './fund.ts';
 import { Action, Choice, Done, Field, NAME, Sheet } from './ui.tsx';
 
@@ -17,7 +17,7 @@ function useAmounts() {
 
 /** Joins a fund: who you are, who you cover, and how much you put in. */
 export function JoinSheet({ onClose }: { onClose(): void }) {
-  const { society, me, refresh, worth, rules } = useFundParts();
+  const { society, me, refresh, worth, rules, namesKey } = useFundParts();
   const form = useId();
   const [funerals, setFunerals] = useState(4);
   const [people, setPeople] = useState([{ name: me?.name ?? '', born: '' }]);
@@ -26,9 +26,8 @@ export function JoinSheet({ onClose }: { onClose(): void }) {
 
   async function join() {
     const details = people.map(({ name, born }) => newPerson(name, born));
-    // Saved first, because nobody can read the names back from the ledger.
     rememberPeople(details);
-    await society.join(me!.signer, funerals, details.map(sealOf));
+    await society.join(me!.signer, funerals, details, namesKey);
     await refresh();
     onClose();
   }
@@ -42,13 +41,12 @@ export function JoinSheet({ onClose }: { onClose(): void }) {
       }
     >
       <form id={form}>
-        <p>Each funeral takes {worth(1)} of it. What is not used stays yours, and you can take it out on any day.</p>
+        <p>Each funeral takes {worth(1)} of it. What is not used stays yours. If you ask for it back, it returns after {span(Number(rules.notice))}.</p>
         <Choice label="How much" value={funerals} onChange={setFunerals} options={useAmounts()} />
         <h2>Who it covers</h2>
         {people.map((person, i) => (
           <div className="pair" key={i}>
-            <Field label={i ? 'Family member' : 'You'} value={person.name} onChange={(event) => edit(i, { name: event.target.value })} {...NAME} problem="Enter a full name." />
-            <Field label="Born" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={person.born} onChange={(event) => edit(i, { born: event.target.value })} required problem="Enter a real date of birth." />
+            <PersonFields label={i ? 'Family member' : 'You'} person={person} onChange={(change) => edit(i, change)} />
             {i > 0 && (
               <button type="button" className="plain" onClick={() => setPeople(people.filter((_, j) => j !== i))}>
                 Remove
@@ -62,9 +60,48 @@ export function JoinSheet({ onClose }: { onClose(): void }) {
           </button>
         )}
         <p className="note">
-          The people who confirm compare the name and birth date with the death certificate. Neither is put on the public record. It only gets a code that nobody can turn back into a name.
+          Names and birth dates are locked before they are stored. Only people who were invited to this fund can read them. The people who confirm compare them with the death certificate.
           {rules.waiting > 0n && ` Your family is covered ${span(Number(rules.waiting))} after you join.`}
         </p>
+      </form>
+    </Sheet>
+  );
+}
+
+function PersonFields({ label, person, onChange }: { label: string; person: { name: string; born: string }; onChange(change: { name?: string; born?: string }): void }) {
+  return (
+    <>
+      <Field label={label} value={person.name} onChange={(event) => onChange({ name: event.target.value })} {...NAME} problem="Enter a full name." />
+      <Field label="Born" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={person.born} onChange={(event) => onChange({ born: event.target.value })} required problem="Enter a real date of birth." />
+    </>
+  );
+}
+
+/** A baby, a new wife, a father who moved in. */
+export function CoverSheet({ family, onClose }: { family: Member; onClose(): void }) {
+  const { society, me, refresh, rules, namesKey } = useFundParts();
+  const { people: known } = useDevice();
+  const [person, setPerson] = useState({ name: '', born: '' });
+
+  async function cover() {
+    const details = newPerson(person.name, person.born);
+    rememberPeople([details]);
+    const all: PersonDetails[] = [...family.book.people.flatMap(({ seal }) => findPerson(known, seal) ?? []), details];
+    await society.addPerson(me!.signer, family.id, all, namesKey);
+    await refresh();
+    onClose();
+  }
+
+  return (
+    <Sheet title="Cover someone else" onClose={onClose}>
+      <p>
+        It costs nothing more. {rules.waiting > 0n ? `They are covered ${span(Number(rules.waiting))} from now.` : 'They are covered from now on.'}
+      </p>
+      <form>
+        <PersonFields label="Their name" person={person} onChange={(change) => setPerson({ ...person, ...change })} />
+        <Action submit act={cover} doing="Adding them">
+          Cover them
+        </Action>
       </form>
     </Sheet>
   );
@@ -76,7 +113,7 @@ export function usePracticeJoin() {
   return async (funerals: number) => {
     const you = yourself();
     rememberPeople([you]);
-    await society.join(me!.signer, funerals, [sealOf(you)]);
+    await society.join(me!.signer, funerals, [you]);
     await refresh();
   };
 }
@@ -102,41 +139,80 @@ export function AddSheet({ to, onClose }: { to: Member; onClose(): void }) {
   );
 }
 
+/** "in 40 seconds" or "on 30 January 2027" */
+export const when = (ends: number, now: number) => (ends - now < 86_400 ? `in ${span(Math.max(1, ends - now))}` : `on ${day(ends)}`);
+
+/** Asks for money back. It returns after a while, so that nobody can leave when somebody has died. */
 export function TakeOutSheet({ from, onClose }: { from: Member; onClose(): void }) {
-  const { society, me, refresh, worth } = useFundParts();
+  const { society, me, refresh, worth, rules, practice, now } = useFundParts();
   const steps = [...new Set([1, 2, 4, from.left])].filter((n) => n <= from.left);
-  const [chosen, setFunerals] = useState(1);
+  const [chosen, setFunerals] = useState(from.left);
   // A funeral can use some of it while this is open.
   const funerals = Math.min(chosen, from.left);
-  const [taken, setTaken] = useState<{ amount: string; left: number }>();
+  const [asked, setAsked] = useState<{ amount: string; ends: number }>();
   const options = steps.map((n) => ({ value: n, label: worth(n), note: n === from.left ? 'everything' : undefined }));
+  const notice = span(Number(rules.notice));
 
-  async function take() {
-    const next = { amount: worth(funerals), left: from.left - funerals };
-    await society.cashIn(me!.signer, from.id, funerals);
-    setTaken(next);
+  async function ask() {
+    const { value } = await society.giveNotice(me!.signer, from.id, from.left - funerals);
+    setAsked({ amount: worth(funerals), ends: Number(value.notice.ends) });
     void refresh();
   }
 
-  if (taken) {
+  if (asked) {
     return (
-      <Sheet title={`${taken.amount} is back with you`} onClose={onClose} foot={<Done onClose={onClose} />}>
-        <p>
-          It is in your own account again, and nobody had to agree.{' '}
-          {taken.left ? `You still have ${worth(taken.left)} in the fund.` : 'You have nothing left in the fund, so your family is not covered any more.'}
-        </p>
+      <Sheet title={`${asked.amount} is coming back to you`} onClose={onClose} foot={<Done onClose={onClose} />}>
+        <p>You can collect it {when(asked.ends, now)}. If somebody dies before that, you still give to their funeral, and you are still covered. Until then you can change your mind.</p>
       </Sheet>
     );
   }
 
   return (
     <Sheet title="Take money out" onClose={onClose}>
-      <p>You have {worth(from.left)} in the fund. It is yours until a funeral uses it, and nobody has to agree.</p>
+      <p>
+        You have {worth(from.left)} in the fund. It is yours, and nobody has to agree. It comes back {notice} after you ask{practice && ', and in a real fund after about 30 days'}.
+      </p>
+      <p>Until then it still counts. So nobody can empty the fund when they hear that somebody has died.</p>
       <Choice label="How much" value={funerals} onChange={setFunerals} options={options} />
-      {funerals === from.left && <p className="note">With nothing left in the fund, your family is not covered any more.</p>}
-      <Action act={take} doing={`Taking out ${worth(funerals)}`}>
-        Take out {worth(funerals)}
+      {funerals === from.left && <p className="note">After that, your family is not covered any more.</p>}
+      <Action act={ask} doing="Asking the fund">
+        Ask for {worth(funerals)} back
       </Action>
     </Sheet>
+  );
+}
+
+/** Money that was asked back: when it comes, and the buttons for it. */
+export function Returning({ from }: { from: Member }) {
+  const { society, me, refresh, worth, now, totals } = useFundParts();
+  const { back, ends } = from.asked!;
+  const held = Number(totals.held_until);
+  const act = (action: () => Promise<unknown>) => async () => {
+    await action();
+    await refresh();
+  };
+  if (ends > now) {
+    return (
+      <>
+        <p className="how">
+          {worth(back)} of it comes back to you {when(ends, now)}. Until then it still helps when somebody dies.
+        </p>
+        <Action kind="soft" act={act(() => society.cancelNotice(me!.signer, from.id))} doing="Telling the fund">
+          Leave it in the fund
+        </Action>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="how">
+        {held > now ? `A death was just confirmed, so nobody can collect money now. You can collect your ${worth(back)} ${when(held, now)}.` : `Your ${worth(back)} is ready.`}
+      </p>
+      {held <= now && (
+        <Action act={act(() => society.collect(me!.signer, from.id))} doing={`Sending you ${worth(back)}`}>
+          Collect {worth(back)}
+        </Action>
+      )}
+    </>
   );
 }

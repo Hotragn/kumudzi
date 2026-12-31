@@ -73,7 +73,11 @@ export function Filling({ joined, error }: { joined: string[]; error?: string })
         ) : (
           <Bar title={there.length < NEIGHBOURS.length ? 'Your neighbours are joining.' : 'Everybody is in, except you.'}>
             <span className={there.length < NEIGHBOURS.length ? 'wait' : 'wait late'} aria-hidden="true" />
-            {there.length ? 'Each of them pays from an account of their own.' : 'This can take half a minute.'}
+            {joined.includes('isaac')
+              ? `Isaac works in London. He paid £${formatAmount(PRACTICE.pounds, 0)}, and it arrived as ${whole(SHARE)}.`
+              : there.length
+                ? 'Each of them pays from an account of their own.'
+                : 'This can take half a minute.'}
           </Bar>
         )}
       </div>

@@ -1,17 +1,20 @@
 /** Letting people in, and who this phone acts as. */
-import { useState } from 'react';
-import { acceptNames, accountsFor, createAccount, prepare, useDevice, type Account } from '../device.ts';
-import { inviteLink, linkTo } from '../links.ts';
+import { useEffect, useState } from 'react';
+import { PRACTICE, addressOf, explorer, formatAmount, practiceActor } from '@kumudzi/sdk';
+import { acceptNames, accountsFor, findAccount, findPerson, prepare, useDevice, type Account } from '../device.ts';
+import { canUsePasskeys } from '../passkey.ts';
+import { linkTo } from '../links.ts';
 import { connectVarial } from '../varial.ts';
 import { capital, count, first, list, spell } from '../words.ts';
 import { Cloth } from '../cloth.tsx';
 import { useFundParts, type Member } from './fund.ts';
-import { Action, Copy, Field, NAME, Share, Sheet } from './ui.tsx';
+import { useEnter } from './Enter.tsx';
+import { Action, Choice, Copy, Done, Field, NAME, Share, Sheet } from './ui.tsx';
 
 export function InviteButton({ kind }: { kind: 'main' | 'soft' }) {
-  const { id, known, rules } = useFundParts();
+  const { invitation, rules } = useFundParts();
   return (
-    <Share link={inviteLink(id, known)} text={`Join our funeral fund, ${rules.name}`} kind={kind}>
+    <Share link={invitation} text={`Join our funeral fund, ${rules.name}`} kind={kind}>
       Invite a family
     </Share>
   );
@@ -19,9 +22,9 @@ export function InviteButton({ kind }: { kind: 'main' | 'soft' }) {
 
 /** Somebody opened a fund's link and wants to be part of it. */
 export function AskSheet({ needed, onMe, onClose }: { needed?: number; onMe(me: Account): void; onClose(): void }) {
-  const { id, me, rules, officers, known } = useFundParts();
+  const { id, me, rules, askable } = useFundParts();
   const [name, setNickname] = useState('');
-  const askable = officers.flatMap((officer) => (known[officer] ? first(known[officer]) : []));
+  const { make, note } = useEnter(onMe);
 
   if (me && needed === undefined) {
     return (
@@ -49,11 +52,11 @@ export function AskSheet({ needed, onMe, onClose }: { needed?: number; onMe(me: 
     <Sheet title={`Join ${rules.name}`} onClose={onClose}>
       <form>
         <Field label="Your name" value={name} onChange={(event) => setNickname(event.target.value)} {...NAME} autoComplete="name" problem="Enter the name they know you by." />
-        <Action submit act={async () => onMe(await createAccount(name))} doing="Getting you ready">
+        <Action submit act={async () => onMe(await make(name))} doing="Getting you ready">
           Continue
         </Action>
       </form>
-      <p className="note">This makes an account on this device, with $500 of play money. Nothing in it is real.</p>
+      {note}
     </Sheet>
   );
 }
@@ -93,8 +96,78 @@ export function LetInSheet({ address, name, onClose }: { address: string; name: 
   );
 }
 
-export function PersonSheet({ member, onAdd, onReport, onClose }: { member: Member; onAdd?(): void; onReport?(): void; onClose(): void }) {
-  const { worth, officers, rules } = useFundParts();
+/** Somebody else takes over from one of the people who confirm. Two of them have to agree, each on their own phone. */
+export function ReplaceSheet({ chosen, onClose }: { chosen?: { old: string; address: string; name: string }; onClose(): void }) {
+  const { id, society, me, officers, confirms, nameOf, firstOf, rules, refresh } = useFundParts();
+  const others = officers.filter((officer) => officer !== me?.signer.address);
+  const [old, setOld] = useState(others[0] ?? '');
+  const [agreed, setAgreed] = useState(false);
+
+  if (!confirms) {
+    return (
+      <Sheet title="Change who confirms" onClose={onClose}>
+        <p>Only the people who confirm deaths can do this. Send this link to one of them.</p>
+      </Sheet>
+    );
+  }
+  if (!chosen) {
+    return (
+      <Sheet title="Change who confirms" onClose={onClose}>
+        <p>If one of you has lost their phone or can no longer do it, choose who takes over. {capital(spell(rules.approvals))} of you have to agree.</p>
+        <Choice label="Whose place is it?" value={old} onChange={setOld} options={others.map((officer) => ({ value: officer, label: nameOf(officer) }))} />
+        <p>Send this to the new person. They say yes and send you a link back. Open it, and pass it on to the others.</p>
+        <Share key={old} link={linkTo('help', rules.name, first(me!.name), id, old)} text={`Will you help confirm deaths for ${rules.name}?`}>
+          Send the link
+        </Share>
+      </Sheet>
+    );
+  }
+
+  const { address, name } = chosen;
+  const done = officers.includes(address);
+  async function agree() {
+    await society.replaceOfficer(me!.signer, chosen!.old, address);
+    if (name !== 'Somebody') acceptNames({ [address]: name });
+    await refresh();
+    setAgreed(true);
+  }
+  if (done || !officers.includes(chosen.old)) {
+    return (
+      <Sheet title={done ? `${first(name)} confirms deaths now` : 'This was already changed'} onClose={onClose} foot={<Done onClose={onClose} />}>
+        <p>{done ? `${list(officers.map(firstOf))} can confirm a death. It takes ${spell(rules.approvals)}.` : 'The person this link would replace is not one of the people who confirm any more.'}</p>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={agreed ? 'You agreed' : `${name} instead of ${nameOf(chosen.old)}?`} onClose={onClose}>
+      {agreed ? (
+        <>
+          <p>One more of you has to agree. Send them this same link.</p>
+          <Share link={linkTo('f', id, 'replace', chosen.old, address, name)} text={`Please agree that ${name} confirms deaths for ${rules.name}`}>
+            Send the link
+          </Share>
+        </>
+      ) : (
+        <>
+          <p>
+            {first(name)} would confirm deaths, and {nameOf(chosen.old) === 'You' ? 'you' : firstOf(chosen.old)} would not any more. Only agree if you know {first(name)} and spoke to them yourself.
+          </p>
+          <Action act={agree} doing="Sending your answer">
+            I agree
+          </Action>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+export function PersonSheet({ member, onAdd, onCover, onReport, onClose }: { member: Member; onAdd?(): void; onCover?(): void; onReport?(): void; onClose(): void }) {
+  const { worth, officers, rules, practice } = useFundParts();
+  const { people } = useDevice();
+  // Only what this device can read. The rest of the family is a number.
+  const names = member.book.people.flatMap(({ seal, buried }) => (buried ? [] : (findPerson(people, seal)?.name ?? [])));
+  const living = member.book.people.filter(({ buried }) => !buried).length;
+  const isaac = practice && addressOf(practiceActor(practice.actors, 'isaac')) === member.id;
   return (
     <Sheet title={member.name} onClose={onClose}>
       <div className="person">
@@ -105,12 +178,25 @@ export function PersonSheet({ member, onAdd, onReport, onClose }: { member: Memb
         </p>
       </div>
       <p>
-        Covers {count(member.book.people.length, 'person', 'people')}.{' '}
+        Covers {names.length === living && !practice ? list(names) : count(living, 'person', 'people')}.{' '}
         {officers.includes(member.id) && `${member.yours ? 'You are' : `${first(member.name)} is`} one of the ${officers.length} who can confirm a death. It takes ${spell(rules.approvals)}.`}
       </p>
+      {isaac && (
+        <p>
+          Isaac works in London. He paid £{formatAmount(PRACTICE.pounds, 0)}, and it arrived as {worth(PRACTICE.stamps)} in the same moment.{' '}
+          <a href={explorer('tx', practice.opened)} target="_blank" rel="noreferrer">
+            See the exchange
+          </a>
+        </p>
+      )}
       {onAdd && (
         <button type="button" className="soft" onClick={onAdd}>
           {member.yours ? 'Put more in' : `Put money in for ${first(member.name)}`}
+        </button>
+      )}
+      {onCover && (
+        <button type="button" className="plain" onClick={onCover}>
+          Cover someone else in your family
         </button>
       )}
       {onReport && (
@@ -126,6 +212,8 @@ export function PersonSheet({ member, onAdd, onReport, onClose }: { member: Memb
 export function AccountSheet({ onMe, onClose }: { onMe(me: Account): void; onClose(): void }) {
   const { id, me } = useFundParts();
   const accounts = accountsFor(id, useDevice());
+  const [able, setAble] = useState(false);
+  useEffect(() => void canUsePasskeys.then(setAble), []);
   const use = (account: Account) => {
     onMe(account);
     onClose();
@@ -141,6 +229,11 @@ export function AccountSheet({ onMe, onClose }: { onMe(me: Account): void; onClo
           </li>
         ))}
       </ul>
+      {able && (
+        <Action kind="plain" act={async () => use(await findAccount())} doing="Looking for your account">
+          Find my account with my fingerprint or face
+        </Action>
+      )}
       <Action kind="plain" act={async () => use(await prepare(await connectVarial()))} doing="Asking Varial">
         Use a Stellar wallet (Varial) instead
       </Action>

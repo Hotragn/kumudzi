@@ -37,9 +37,10 @@ export interface Draft {
   you: string;
   /** The people who confirm, besides you. */
   helpers: { name: string; address: string }[];
-  /** Seconds before a new person is covered, and to object to a request. */
+  /** Seconds before a new person is covered, to object to a request, and before money that was asked back returns. */
   waiting: number;
   window: number;
+  notice: number;
 }
 
 interface StoredAccount {
@@ -60,13 +61,16 @@ interface Device {
   practices: Record<string, Practice>;
   /** Names of the funds opened here, oldest first. */
   funds: Record<string, string>;
+  /** What unlocks the names in a fund, by fund. */
+  keys: Record<string, string>;
   draft: Draft;
 }
 
 export const DAY = 86_400;
-export const NO_DRAFT: Draft = { name: '', gift: '25', you: '', helpers: [], waiting: 90 * DAY, window: DAY };
-const STORE = 'kumudzi-funds';
-const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, draft: NO_DRAFT };
+export const NO_DRAFT: Draft = { name: '', gift: '25', you: '', helpers: [], waiting: 90 * DAY, window: 2 * DAY, notice: 30 * DAY };
+/** Funds of an earlier contract cannot be opened any more, so what was saved for them is left alone. */
+const STORE = 'kumudzi-2';
+const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, keys: {}, draft: NO_DRAFT };
 
 function load(): Device {
   try {
@@ -162,13 +166,14 @@ export async function createPasskeyAccount(name: string): Promise<Account> {
 }
 
 /** Finds the account of a passkey again, on a new phone or in a browser that was cleared. */
-export async function findAccount(name: string): Promise<Account> {
+export async function findAccount(): Promise<Account> {
   const answer = await unlock(crypto.getRandomValues(new Uint8Array(32)));
   const found = await findPasskeyAccount(TESTNET, answer);
   if (!found) throw new Error('There is no account for this passkey.');
   const payer = Keypair.random();
   await fund(TESTNET, payer.publicKey());
-  return remember({ name: name.trim(), secret: payer.secret(), passkey: savedPasskey(found.address, answer.credential, found.publicKey) });
+  const name = device.names[found.address] ?? 'Member';
+  return remember({ name, secret: payer.secret(), passkey: savedPasskey(found.address, answer.credential, found.publicKey) });
 }
 
 export function accountsFor(fund: string, { accounts, practices }: Device): Account[] {
@@ -196,6 +201,8 @@ export function rememberFund(id: string, name: string) {
   if (device.funds[id] !== name) change(({ funds }) => ({ funds: { ...funds, [id]: name } }));
 }
 
+export const rememberKey = (fund: string, key: string) => change(({ keys }) => ({ keys: { ...keys, [fund]: key } }));
+
 export const saveDraft = (next: Partial<Draft>) => change(({ draft }) => ({ draft: { ...draft, ...next } }));
 
 /** Adds one of the people who confirm to the fund that is being put together. */
@@ -218,12 +225,3 @@ export const findPerson = (people: PersonDetails[], seal: Uint8Array) => people.
 
 /** Takes the names in an invitation. Names this device already has are kept, so a link cannot rename anybody. */
 export const acceptNames = (given: Record<string, string>) => change(({ names }) => ({ names: { ...given, ...names } }));
-
-export function acceptDetails(text: string) {
-  try {
-    const details: unknown = JSON.parse(text);
-    if (isPerson(details)) rememberPeople([{ name: details.name, born: details.born, salt: details.salt }]);
-  } catch {
-    // Not a person's details. The fund still opens.
-  }
-}

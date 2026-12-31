@@ -68,7 +68,13 @@ const ANSWERS: [RegExp, string][] = [
   [/no longer waiting for an answer/i, 'This request is already closed.'],
   [/officers have to admit/i, 'Two of the people who confirm have to let you in first.'],
   [/members still have time to object/i, 'People still have time to say that something is wrong.'],
-  [/only members with stamps/i, 'Only members with money in the fund can do this.'],
+  [/only members who are covered/i, 'Only families who are covered can do this.'],
+  [/notice is still running/i, 'You asked for your money, and the waiting time is still running.'],
+  [/notice is over/i, 'Your money is ready. Collect it first.'],
+  [/book is leaving/i, 'This family asked for all of its money back. They have to leave it in before more can go in.'],
+  [/nobody has asked for money back/i, 'Nobody asked for this money back.'],
+  [/nobody can collect until the funeral/i, 'A death was just confirmed. You can collect your money when that funeral is paid.'],
+  [/encrypted names take more/i, 'These names are too long. Shorten them.'],
   [/reported too often/i, 'This has been reported too often. Ask one of the people who confirm to report it.'],
   [/cannot pay itself/i, 'The money cannot go to the fund itself. Use the account of a person or a funeral home.'],
   [/nothing to pay/i, 'Nobody has money in the fund, so there is nothing to pay.'],
@@ -89,6 +95,8 @@ export function messageOf(cause: unknown): string {
   }
   // A reply that was cut off, for example because the phone went to sleep.
   if (cause instanceof TypeError || cause instanceof SyntaxError) return NO_NETWORK;
+  // The device asked for a fingerprint, and it was refused or took too long. Browsers do not say which.
+  if ((cause as Error | null)?.name === 'NotAllowedError') return 'Your device did not confirm that it was you. Try again.';
   const text = String((cause as { message?: string } | null)?.message ?? cause);
   return ANSWERS.find(([pattern]) => pattern.test(text))?.[1] ?? text.split('\n')[0]!.replace(/^Error: /, '');
 }

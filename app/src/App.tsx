@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
+import { isNamesKey } from '@kumudzi/sdk';
 import { ClothPrints } from './cloth.tsx';
-import { acceptDetails, acceptNames } from './device.ts';
+import { acceptNames, rememberKey } from './device.ts';
 import { ADDRESS, cleanName, readNames } from './links.ts';
 import { FundPage } from './pages/Fund.tsx';
 import { HelperPage } from './pages/Helper.tsx';
@@ -49,14 +50,13 @@ class Mishap extends Component<{ children: ReactNode }, { broken: boolean }> {
 
 export function App() {
   const [page, ...rest] = useRoute();
-  // Links from the first version of the site started with "s".
-  const fund = page === 'f' || page === 's' ? rest[0] : undefined;
-  const [, extra, detail, name] = rest;
+  const fund = page === 'f' ? rest[0] : undefined;
+  const [, extra, detail, name, nickname] = rest;
 
   useEffect(() => {
-    if (fund && detail && (extra === 'about' || extra === 'with')) {
-      if (extra === 'about') acceptDetails(detail);
-      acceptNames(readNames(extra === 'with' ? detail : (name ?? '')));
+    if (fund && detail && extra === 'with') {
+      if (isNamesKey(detail)) rememberKey(fund, detail);
+      acceptNames(readNames(name ?? ''));
       history.replaceState(null, '', `#/f/${fund}`);
     }
   }, [fund, extra, detail, name]);
@@ -85,11 +85,13 @@ export function App() {
   function screen() {
     if (fund) {
       const asking = extra === 'let-in' && ADDRESS.test(detail ?? '') ? { address: detail!, name: cleanName(name) ?? 'Somebody' } : undefined;
-      return <FundPage key={fund} id={fund} asking={asking} />;
+      const replacing =
+        extra === 'replace' && ADDRESS.test(detail ?? '') && ADDRESS.test(name ?? '') ? { old: detail!, address: name!, name: cleanName(nickname) ?? 'Somebody' } : undefined;
+      return <FundPage key={fund} id={fund} asking={asking} replacing={replacing} />;
     }
     if (page === 'try') return <TryPage />;
     if (page === 'new') return <NewPage step={stepOf(rest[0])} helper={rest[0] === 'add' && ADDRESS.test(rest[1] ?? '') ? { address: rest[1]!, name: cleanName(rest[2]) ?? 'Helper' } : undefined} />;
-    if (page === 'help') return <HelperPage fund={rest[0] ?? 'a fund'} founder={rest[1] ?? 'Somebody'} />;
+    if (page === 'help') return <HelperPage fund={rest[0] ?? 'a fund'} founder={rest[1] ?? 'Somebody'} replacing={rest[3] ? { fund: rest[2]!, old: rest[3] } : undefined} />;
     return <HomePage />;
   }
 }

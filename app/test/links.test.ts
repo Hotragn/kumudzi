@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanName, readNames } from '../src/links.ts';
+import { cleanName, inviteLink, readNames } from '../src/links.ts';
 
 const MERCY = `G${'A'.repeat(55)}`;
+
+test('an invitation carries the key and the names behind the #, where no server sees them', () => {
+  Object.assign(globalThis, { location: { origin: 'https://kumudzi.example', pathname: '/' } });
+  const link = new URL(inviteLink('CFUND', 'ab'.repeat(32), { [MERCY]: 'Mercy Chirwa' }));
+  assert.equal(link.pathname + link.search, '/');
+  const [fund, , key, names] = link.hash.replace('#/f/', '').split('/').map(decodeURIComponent);
+  assert.deepEqual([fund, key, readNames(names!)], ['CFUND', 'ab'.repeat(32), { [MERCY]: 'Mercy Chirwa' }]);
+  assert.match(inviteLink('CFUND', undefined, {}), /\/with\/-\//);
+});
 
 test('names travel in a link', () => {
   assert.deepEqual(readNames(JSON.stringify({ [MERCY]: ' Mercy Chirwa ' })), { [MERCY]: 'Mercy Chirwa' });

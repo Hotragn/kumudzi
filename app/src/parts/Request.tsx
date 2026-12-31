@@ -1,8 +1,7 @@
 /** A family asks the fund to pay for a funeral. The people who confirm answer here. */
-import { CERTIFICATE, certificateFile, explorer, paperHash, stampsLeft, type Claim } from '@kumudzi/sdk';
+import { CERTIFICATE, certificateFile, explorer, paperHash, type Claim } from '@kumudzi/sdk';
 import { useState, type CSSProperties } from 'react';
 import { Cloth } from '../cloth.tsx';
-import { detailsLink } from '../links.ts';
 import { isInvolved, stateOf } from '../rules.ts';
 import { calendarDay, count, day, first, list, possessive, span, spell } from '../words.ts';
 import { useFundParts } from './fund.ts';
@@ -37,16 +36,16 @@ export function useAbout(claim: Claim) {
 /** Whether a member may still say that something is wrong. */
 function useCanDoubt(claim: Claim) {
   const fund = useFundParts();
-  const { mine, rules, totals, now } = fund;
+  const { mine, rules, now } = fund;
   const state = stateOf(claim, fund);
   const waited = mine?.book.people.some(({ since }) => Number(since + rules.waiting) <= now);
-  return (state === 'asking' || state === 'waiting') && !!mine && !!waited && stampsLeft(mine.book, totals) > 0 && !claim.objections.includes(mine.id);
+  return (state === 'asking' || state === 'waiting') && !!mine && !!waited && mine.left > 0 && !(mine.asked?.leaving && mine.asked.ends <= now) && !claim.objections.includes(mine.id);
 }
 
 export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
   const fund = useFundParts();
-  const { claims, books, society, me, mine, confirms, refresh, firstOf, nameOf, show, rules, practice, now, known: names } = fund;
-  const [doubting, setDoubting] = useState(false);
+  const { claims, books, society, me, mine, confirms, refresh, firstOf, nameOf, show, rules, practice, now, invitation, toStop } = fund;
+  const [doubting, setDoubting] = useState<'doubt' | 'stop'>();
   /** One answer at a time. The other button is gone until this one has arrived. */
   const [answering, setAnswering] = useState(false);
   const claim = claims.get(id)!;
@@ -58,6 +57,9 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
   const involved = !!address && isInvolved(address, claim, books);
   const canConfirm = state === 'asking' && confirms && !involved && !approvals.includes(address!) && !(mine && objections.includes(mine.id));
   const canDoubt = useCanDoubt(claim) && !involved;
+  // Whoever it is about knows best who is alive. Their word closes the request, until it is paid.
+  const canStop = mine?.id === report.book && ['asking', 'waiting', 'ready'].includes(state);
+  const aboutYou = canStop && report.person === 0;
 
   /** Enough of an account to compare it on the phone with the family. */
   const ending = (account: string) => (practice ? undefined : `Account ending in ${account.slice(-6)}`);
@@ -76,47 +78,56 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
   if (doubting) {
     return (
       <Sheet
-        title="Is something wrong?"
+        title={doubting === 'stop' ? 'Stop this request?' : 'Is something wrong?'}
         onClose={onClose}
         foot={
           <>
             <Action key="object" act={() => send(() => society.object(me!.signer, mine!.id, id))} doing="Sending your answer">
-              Yes, something is wrong
+              {doubting === 'stop' ? 'Yes, stop it' : 'Yes, something is wrong'}
             </Action>
             {!answering && (
-              <button type="button" className="soft" onClick={() => setDoubting(false)}>
+              <button type="button" className="soft" onClick={() => setDoubting(undefined)}>
                 Go back
               </button>
             )}
           </>
         }
       >
-        <p>
-          Everyone in the fund will see that you said so, and you cannot take it back. If {spell(rules.objections)} members say it, the request is closed and nothing is paid.
-        </p>
+        {doubting === 'stop' ? (
+          <p>It is about your own family, so your word alone closes it. Nothing is paid, and everyone in the fund will see that you said so.</p>
+        ) : (
+          <p>
+            Everyone in the fund will see that you said so, and you cannot take it back. If {spell(toStop)} members say it, the request is closed and nothing is paid.
+          </p>
+        )}
       </Sheet>
     );
   }
 
   return (
     <Sheet
-      title={canConfirm ? 'Can you confirm this?' : `${died} has died`}
+      title={canConfirm ? 'Can you confirm this?' : aboutYou ? 'Somebody says that you have died' : `${died} has died`}
       onClose={onClose}
       foot={
-        (canConfirm || canDoubt || (state === 'ready' && me)) && (
+        (canConfirm || canDoubt || canStop || (state === 'ready' && me)) && (
           <>
             {canConfirm && (
               <Action key="approve" act={() => send(() => society.approve(me!.signer, id))} doing="Confirming">
                 Yes, I confirm it
               </Action>
             )}
-            {state === 'ready' && me && (
+            {canStop && !answering && (
+              <button type="button" className={aboutYou ? 'main' : 'soft'} onClick={() => setDoubting('stop')}>
+                {aboutYou ? 'I am alive. Stop it' : 'Stop this request'}
+              </button>
+            )}
+            {state === 'ready' && me && !aboutYou && (
               <Action act={() => send(() => society.pay(me.signer, id))} doing={`Sending ${show(shares.home + shares.family)}`}>
                 Send the money
               </Action>
             )}
             {canDoubt && !answering && (
-              <button type="button" className="soft" onClick={() => setDoubting(true)}>
+              <button type="button" className="soft" onClick={() => setDoubting('doubt')}>
                 Something is wrong
               </button>
             )}
@@ -147,7 +158,7 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
       <p className="note">
         {!practice && !involved && 'Compare the account endings with the family. Names only come from links. '}
         {count(shares.members, 'family gives', 'families give')} {show(rules.stamp)} each. The money cannot go to anybody else.
-        {['asking', 'waiting', 'ready'].includes(state) && ' It gets smaller if a family takes its own money out before it is sent.'}
+        {['asking', 'waiting', 'ready'].includes(state) && ' Once it is confirmed, nobody can take money out until it is paid.'}
       </p>
 
       <ul className="answers">
@@ -171,8 +182,8 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
           <p className="note">
             It takes {spell(rules.approvals)} people to confirm this. You cannot confirm a request that pays you or your family.
           </p>
-          {person && (
-            <Share link={detailsLink(society.id, person, names)} text="Please confirm this for the fund">
+          {!aboutYou && (
+            <Share link={invitation} text="Please confirm this for the fund">
               Send it to the people who confirm
             </Share>
           )}
@@ -239,7 +250,6 @@ function Certificate() {
   );
 }
 
-/** Lets somebody check that they were sent the same file the family reported with. */
 /** Who died and when. Everybody but the family can compare their copy of the certificate. */
 function Papers({ claim, name, born, yours }: { claim: Claim; name?: string; born?: string; yours: boolean }) {
   const [match, setMatch] = useState<boolean>();
@@ -253,7 +263,7 @@ function Papers({ claim, name, born, yours }: { claim: Claim; name?: string; bor
       <p>
         {name
           ? `${name}, born ${calendarDay(born!)}, died on ${day(claim.report.died)}.`
-          : `Died on ${day(claim.report.died)}. Ask the family for their private link to see the name.`}
+          : `Died on ${day(claim.report.died)}. Open the fund’s invitation again to see the name.`}
       </p>
       {!yours && (
         <Field
@@ -293,7 +303,7 @@ function Gather({ to }: { to: string }) {
 
 /** What a funeral was paid. Opens by itself when the money goes. */
 export function PaidSheet({ id, hash, onClose }: { id: number; hash?: string; onClose(): void }) {
-  const { claims, firstOf, nameOf, show, rules, mine, me, worth, practice, society, refresh } = useFundParts();
+  const { claims, firstOf, nameOf, show, rules, toStop, mine, me, worth, practice, society, refresh } = useFundParts();
   const claim = claims.get(id)!;
   const { home, family, members } = useShares(claim);
   const about = useAbout(claim);
@@ -331,7 +341,7 @@ export function PaidSheet({ id, hash, onClose }: { id: number; hash?: string; on
       </div>
       {mine && claim.objections.includes(mine.id) && (
         <p>
-          You said that something is wrong, and everyone can see that. But {list(claim.approvals.map(firstOf))} confirmed it, and it takes {spell(rules.objections)} objections to stop a payment.
+          You said that something is wrong, and everyone can see that. But {list(claim.approvals.map(firstOf))} confirmed it, and it takes {spell(toStop)} objections to stop a payment.
         </p>
       )}
       <Split
