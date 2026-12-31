@@ -121,7 +121,17 @@ function PracticeStep({ tried, started, onStart, open }: Step) {
         </a>
       }
     >
-      {mine.left > 0 ? `Your ${worth(mine.left)} is still yours. You can take it out under “Your money”.` : 'You took your money out, and nobody had to agree.'}
+      {mine.left > 0 ? (
+        <>
+          Your {worth(mine.left)} is still yours, and you can{' '}
+          <button type="button" className="inline" onClick={() => open({ sheet: 'take' })}>
+            take it out
+          </button>{' '}
+          on any day.
+        </>
+      ) : (
+        'You took your money out, and nobody had to agree.'
+      )}
     </Bar>
   );
 }

@@ -1340,6 +1340,27 @@ details > :not(summary) {
   }
 }
 
+button.inline {
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.steps a {
+  margin-block: -0.6rem;
+  padding: 0.6rem 0 0.6rem 1rem;
+}
+
 /* A phone on its side, or very large text: nothing may stay in the way */
 
 @media (max-height: 30rem) {

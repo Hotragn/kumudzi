@@ -149,7 +149,13 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
               saved by {count(totals.active, 'family', 'families')}.{' '}
               {!helping ? (
                 <>
-                  When someone dies, each gives {worth(1)}. That makes <b>{worth(totals.active)}</b>.{start > fund.now && ` Cover starts on ${day(start)}.`}
+                  When someone dies, each gives {worth(1)}. That makes <b>{worth(totals.active)}</b>
+                  {practice && !mine && (
+                    <>
+                      , or <b>{worth(totals.active + 1)}</b> with you
+                    </>
+                  )}
+                  .{start > fund.now && ` Cover starts on ${day(start)}.`}
                 </>
               ) : giving ? (
                 `The money is going to ${possessive(fund.firstOf(helping))} family.`
@@ -263,7 +269,7 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
       {open?.sheet === 'check' && <CheckSheet id={id} onClose={close} />}
       {open?.sheet === 'request' && claims.has(open.claim) && <RequestSheet id={open.claim} onClose={close} />}
       {open?.sheet === 'paid' && claims.has(open.claim) && (
-        <PaidSheet id={open.claim} hash={activity.find((entry) => entry.type === 'paid' && entry.claim === open.claim)?.hash} onClose={close} />
+        <PaidSheet id={open.claim} hash={activity?.find((entry) => entry.type === 'paid' && entry.claim === open.claim)?.hash} onClose={close} />
       )}
       {open?.sheet === 'steal' && <StealSheet tried={tried} onTried={(next) => setTried((before) => ({ ...before, ...next }))} onClose={close} />}
       {open?.sheet === 'take' && mine && <TakeOutSheet from={mine} onClose={close} />}

@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ago } from '../words.ts';
 import { useFundParts } from './fund.ts';
 
-/** Looks for news in the fund's history each time the fund was read. */
-export function useActivity(id: string, changed: unknown): Entry[] {
-  const [entries, setEntries] = useState<Entry[]>([]);
+/** Looks for news in the fund's history each time the fund was read. Nothing until the first look is over. */
+export function useActivity(id: string, changed: unknown): Entry[] | undefined {
+  const [entries, setEntries] = useState<Entry[]>();
   const cursor = useRef<string>(undefined);
   const reading = useRef(false);
   useEffect(() => {
@@ -15,20 +15,31 @@ export function useActivity(id: string, changed: unknown): Entry[] {
     readActivity(TESTNET, id, cursor.current)
       .then((news) => {
         cursor.current = news.cursor;
-        if (news.entries.length) setEntries((known) => [...known, ...news.entries]);
+        if (news.entries.length) setEntries((known = []) => [...known, ...news.entries]);
       })
       // The list is a convenience. The fund itself is read from the ledger.
       .catch(() => {})
-      .finally(() => (reading.current = false));
+      .finally(() => {
+        reading.current = false;
+        setEntries((known = []) => known);
+      });
   }, [id, changed]);
   return entries;
 }
 
 const SHORT = 5;
 
-export function Activity({ entries }: { entries: Entry[] }) {
+export function Activity({ entries }: { entries?: Entry[] }) {
   const [all, setAll] = useState(false);
-  const { firstOf, worth, show, claims } = useFundParts();
+  const { firstOf, worth, show, claims, practice } = useFundParts();
+  if (!entries) {
+    return (
+      <section>
+        <h2>What happened</h2>
+        <p className="note">Reading the history.</p>
+      </section>
+    );
+  }
   if (!entries.length) return null;
 
   const familyOf = (claim: number) => {
@@ -49,6 +60,8 @@ export function Activity({ entries }: { entries: Entry[] }) {
       case 'cashed_in':
         return `${firstOf(entry.book)} took out ${worth(entry.stamps)}`;
       case 'reported':
+        // On the practice street, your only request is the false one.
+        if (practice && firstOf(entry.reporter) === 'You') return 'You sent a false claim';
         return `${firstOf(entry.reporter)} reported a death in ${entry.reporter === entry.book ? 'the family' : familyOf(entry.claim)}`;
       case 'approved':
         return `${firstOf(entry.officer)} confirmed it`;

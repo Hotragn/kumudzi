@@ -147,6 +147,7 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
       <p className="note">
         {!practice && !involved && 'Compare the account endings with the family. Names only come from links. '}
         {count(shares.members, 'family gives', 'families give')} {show(rules.stamp)} each. The money cannot go to anybody else.
+        {['asking', 'waiting', 'ready'].includes(state) && ' It gets smaller if a family takes its own money out before it is sent.'}
       </p>
 
       <ul className="answers">

@@ -121,17 +121,21 @@ export function HomePage() {
       <section className="why">
         <h2>People already do this by hand</h2>
         <p>
-          They are often called burial societies. In Dunoon, Cape Town, about 1,000 people from Malawi each give R50 when one of them dies.{' '}
+          They are often called burial societies. In Dunoon, Cape Town, about 1,000 people from Malawi each give 50 rand when one of them dies.{' '}
           <a href="https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead">Who has paid is tracked in a PDF sent over WhatsApp.</a>
         </p>
         <p>
-          The weak spot is the person who keeps the money. In Saint Vincent, a society of more than 1,700 members lost over EC$82,000, and{' '}
+          The weak spot is the person who keeps the money. In Saint Vincent, a society of more than 1,700 members lost over 82,000 East Caribbean dollars, and{' '}
           <a href="https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/">its president went to prison for theft.</a> Kumudzi has nobody in that chair.
         </p>
       </section>
 
       <section className="questions">
         <h2>Fair questions</h2>
+        <details>
+          <summary>Who is covered?</summary>
+          <p>You, and the people in your family you name when you put money in, up to 12 in all. If one of them dies, your family is paid. In a real fund, new people are covered after a waiting time.</p>
+        </details>
         <details>
           <summary>If nobody holds the money, where is it?</summary>
           <p>

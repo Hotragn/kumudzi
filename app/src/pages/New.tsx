@@ -38,7 +38,9 @@ export function NewPage({ step, helper }: { step: Step; helper?: { address: stri
 function Screen({ step, title, lead, children, foot, busy }: { step: Step; title: string; lead: ReactNode; children: ReactNode; foot: ReactNode; /** There is more to read or do before this. */ busy?: boolean }) {
   return (
     <div className="page start">
-      <p className="note">Step {STEPS.indexOf(step) + 1} of 3</p>
+      <p className="note steps">
+        Step {STEPS.indexOf(step) + 1} of 3 {step && <a href={step === 'check' ? '#/new/who' : '#/new'}>Back</a>}
+      </p>
       <h1>{title}</h1>
       <p className="lead">{lead}</p>
       <form>
