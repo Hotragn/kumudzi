@@ -115,6 +115,7 @@ function Who() {
           <Action submit kind={missing > 0 ? 'soft' : 'main'} act={next} doing="Getting you ready">
             Continue
           </Action>
+          {!mine && note}
         </>
       }
     >
@@ -125,7 +126,6 @@ function Who() {
       ) : (
         <Field label="Your name" value={you} onChange={(event) => saveDraft({ you: event.target.value })} {...NAME} autoComplete="name" problem="Enter your name." />
       )}
-      {!mine && note}
       {helpers.map((person) => (
         <p className="helper" key={person.address}>
           <Tick /> {person.name}

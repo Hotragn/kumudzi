@@ -13,6 +13,7 @@
     "thousand": "tsx sdk/src/cli/thousand.ts",
     "verify": "tsx sdk/src/cli/verify.ts",
     "test": "npm run typecheck && npm test --workspaces",
+    "test:phone": "npm run test:phone --workspace app",
     "typecheck": "tsc -p sdk && tsc -p app"
   },
   "devDependencies": {

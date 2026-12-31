@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "test:phone": "vite build && tsx --test phone/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.0",
@@ -21,6 +22,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "^1.66.1",
     "vite": "^8.4.6"
   }
 }

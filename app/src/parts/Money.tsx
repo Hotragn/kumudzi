@@ -140,7 +140,11 @@ export function AddSheet({ to, onClose }: { to: Member; onClose(): void }) {
 }
 
 /** "in 40 seconds" or "on 30 January 2027" */
-export const when = (ends: number, now: number) => (ends - now < 86_400 ? `in ${span(Math.max(1, ends - now))}` : `on ${day(ends)}`);
+export function when(ends: number, now: number): string {
+  const left = ends - now;
+  if (left > 50 && left < 90) return 'in about a minute';
+  return left < 86_400 ? `in ${span(Math.max(1, left))}` : `on ${day(ends)}`;
+}
 
 /** Asks for money back. It returns after a while, so that nobody can leave when somebody has died. */
 export function TakeOutSheet({ from, onClose }: { from: Member; onClose(): void }) {

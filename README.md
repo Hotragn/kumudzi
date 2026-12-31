@@ -6,7 +6,7 @@
 
 **Try it:** https://hotragn.github.io/kumudzi/ and press **Try a practice fund**. It takes about two minutes on a phone or a laptop, with play money and no sign-up.
 
-You are one of eight families on a street. You put in $100. A neighbour's mother dies, you look at the certificate and answer, and $200 goes to the funeral home and the family. Then you can try to take the rest for yourself. The neighbours act from accounts of their own, and every step is a real transaction on Stellar's test network.
+You are one of eight families on a street. You put in $100. A neighbour's mother dies, you look at the certificate and answer, and $200 goes to the funeral home and the family. Then you can try three ways to take the rest for yourself: a neighbour's share, a lie about a neighbour's death, and your own money before the next funeral. The neighbours act from accounts of their own, and every step is a real transaction on Stellar's test network.
 
 ## Who it is for
 
@@ -49,10 +49,10 @@ I made both payments within two minutes of each other, because the network chang
 ## How it works
 
 1. **A fund has fixed rules.** Starting one creates its own contract. What each family gives, the waiting time for new people and the number of people who have to confirm can never change, not even by whoever started it. The people who confirm can replace one of themselves, if enough of them agree.
-2. **Families put money in.** It is enough for a certain number of funerals. What is not used stays theirs, and they can take it out on any day without asking. In a real fund, a new family is covered after a waiting time.
+2. **Families put money in.** It is enough for a certain number of funerals. What is not used stays theirs. They can ask for it back on any day and nobody has to agree, but it returns only after a notice period, about 30 days in a real fund. Until then it still gives. Nobody can empty the fund when they hear that somebody has died. A new family is covered after a waiting time.
 3. **A death is reported.** The request names the person, the funeral home, what it is owed, and the family's account.
 4. **Two people confirm it.** The group chooses who can confirm when it starts, three people or more, and the contract lets a group ask for more than two. Nobody can confirm a request that pays them or their own family. New families are let in the same way.
-5. **Anybody can object.** After the confirmations there is time for members to say that something is wrong. Enough objections close the request. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
+5. **Anybody can object.** After the confirmations there is time for members to say that something is wrong. Enough objections close the request: two, or one member in ten in a larger fund. The family it is about can close it alone, so nobody can be declared dead while they are there to say no. While a confirmed request waits, nobody can collect money. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
 6. **The money goes out.** Anybody can send the payment, and it can only go to the accounts in the request. The funeral home is paid first and the family receives the rest.
 
 The fund never promises more than it holds, because a payment is one gift from each family that still has money in. If the person who died held the family's share, what is left of it passes to the family.
@@ -67,6 +67,7 @@ The contract and the SDK use the words of a paper burial society: a *society* is
 |---|---|---|
 | Soroban contract, one per fund | The contract takes the place of the treasurer, and each group's money is separate | [`contract/src`](contract/src/lib.rs) |
 | Contract authorization | Only the owner of a share can take its money out, whoever sends the transaction | [`lib.rs`](contract/src/lib.rs) |
+| Smart accounts with passkeys | Families do not have a wallet or a seed phrase. A fingerprint, a face or a screen lock signs. The account is OpenZeppelin's smart account contract, checked on the ledger with secp256r1 | [`accounts/`](accounts/src/lib.rs), [`passkey.ts`](sdk/src/passkey.ts) |
 | Stellar Asset Contract | A fund can use any Stellar asset. The app uses a practice dollar, and the 1,000 member test used lumens | [`books.rs`](contract/src/books.rs) |
 | `try_transfer` for each payment | If one account cannot receive its part, the other is still paid and the first can be tried again | [`claims.rs`](contract/src/claims.rs) |
 | Path payments on the Stellar exchange | Isaac works in London. One transaction changes his 75 pounds into 100 dollars, which he then pays into the fund | [`dollars.ts`](sdk/src/dollars.ts) |
@@ -78,27 +79,39 @@ There is no backend. The page talks to Stellar and to nothing else.
 
 ## Names stay private
 
-These groups are often formed by migrants, and a public list of who they are and who has died could put people at risk. The ledger stores a seal for each person: a SHA-256 hash of a random salt, the name and the birth date. Names stay in the browser, and move from person to person only inside links the members send each other. They sit after the `#` in the link, which browsers do not send to servers. When a death is reported, the browser of the person who confirms checks that the name matches the seal. See [`people.ts`](sdk/src/people.ts).
+These groups are often formed by migrants, and a public list of who they are and who has died could put people at risk. So the ledger never holds a readable name. For each person it stores two things:
+
+- **A seal**: a SHA-256 hash of a random salt, the name and the birth date. It cannot be changed later, so nobody can swap in another person after a death.
+- **The same details, encrypted** with a key that belongs to the fund (AES-256-GCM). The key is made on the founder's device and travels inside the invitation, after the `#`, which browsers do not send to servers. Everybody who was invited can read who is in the fund, also on a new phone, and nobody else can.
+
+The app only believes a name if it matches the seal. Whoever gets hold of an invitation can read the names, and the key cannot be changed later. See [`people.ts`](sdk/src/people.ts) and [`names.ts`](sdk/src/names.ts).
+
+## A lost phone is not a lost share
+
+On a phone or computer with a fingerprint reader, face unlock or screen lock, the app makes a passkey and opens a smart account that only this passkey can use. There is no server of ours in this. The account's address is calculated from the passkey's public key, and [a small contract](accounts/src/lib.rs) puts OpenZeppelin's account code there.
+
+On a new phone, "I already have an account" asks for one signature. The public key can be calculated from a signature, the address from the public key, and the ledger says whether that account exists. This works if the phone's owner keeps passkeys in their Google or Apple account, or another password manager.
 
 ## What is live and what is not
 
 Live on testnet, and used by the commands above:
 
-- The contract, the web app, the practice fund, starting a fund, inviting people by link, reporting, confirming, objecting, paying, taking money out, and checking the money.
+- The contract, the web app, the practice fund, starting a fund, inviting people by link, passkey accounts, reporting, confirming, objecting, paying, asking for money back, replacing somebody who confirms, and checking the money.
 - The practice dollars and pounds are ours. The account that issued them gave up its only key, so nobody can change them now, including us ([transaction](https://stellar.expert/explorer/testnet/tx/b2b102ba869ec1106663f04fb1fdb47b93192437ac7cd8ff30c415ceea7f0a67)). `npm run mint` makes new ones after a testnet reset.
 
 Not done, or not proven:
 
-- **Testnet only.** The contract has tests but has had no outside audit. Do not use it with real money.
+- **Testnet only.** The contracts have tests but have had no outside audit. OpenZeppelin's contracts for the passkey accounts had [an audit](https://www.openzeppelin.com/news/stellar-contracts-rc-v0.7.0-audit), but of an earlier version than the one used here. Do not use it with real money.
 - **The neighbours in the practice fund are played by the page.** Each has a real account with its own key, but no person is behind it.
-- **Members can leave before a payment.** Money can be taken out on any day, also after a death is reported or confirmed, so the payment can shrink until it is sent. If many members leave at once, the family may receive nothing after the funeral home is paid. A family that takes everything out starts the waiting time again.
-- **Two dishonest people who confirm can approve a lie.** They can also vote out the others. Each request pays for one funeral at most, a person can be paid for only once, and members can stop a request while there is time to object.
+- **Two dishonest people who confirm can approve a lie about somebody who cannot answer.** They can also vote out the others. Each request pays for one funeral at most, a person can be paid for only once, the family it is about can stop it alone, and other members can object while there is time.
+- **A death that is reported late can still find somebody gone.** The notice period protects a funeral if it is reported and confirmed before the notice of a leaving family ends. After that, the family has left.
+- **A confirmed request does not expire.** If nobody sends the payment for months, families that joined in between give to it too.
 - **No cash in or out.** A real group needs a local partner to turn cash into digital money. This version does not connect to one.
 - **Nobody from a real burial society has used it yet.** The need comes from published reports, not from my own interviews.
 - **Varial wallet (formerly Freighter).** The app has a button for it, but I have only tested the accounts it creates in the browser. The choice has to be made again after a reload.
-- **Money that ran out more than once.** The contract remembers only one earlier stretch of cover. After a second refill it can count a gap as covered, or refuse a death from the first stretch. People still have to confirm the request.
 - **The same person covered by two families.** The ledger holds seals, not names, so the contract cannot tell. The people who confirm have to notice.
-- **Keys and names in the browser.** Test keys are stored unencrypted in one browser, and there is no way to export them. If the browser is cleared, the keys and the names are gone.
+- **Passkeys belong to one web address.** If the app moves to another domain, its passkeys do not come along. I tested them with the virtual authenticator of Chromium, not on every phone.
+- **Devices without passkeys keep a key in the browser.** It is stored unencrypted and is gone if the browser is cleared.
 - **Quiet shares.** The network archives a share that nobody has touched for about 175 days. The money stays in the contract, and the next transaction that uses the share should restore it. I have not tested that, and until then the app cannot show it.
 - **Joining has a cost.** In the recorded practice fund, joining cost each family 0.25 to 0.39 test lumens, mostly rent for keeping the share on the ledger. The app does not cover these fees for members.
 - **Local law.** Many countries regulate funeral cover. A real group must check its own rules first.
@@ -118,10 +131,11 @@ Every transaction of the practice fund is listed in [`deployments/demo.json`](de
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the web app |
-| `npm run demo` | The practice story in the terminal, including the two refused thefts |
+| `npm run demo` | The practice story in the terminal, including the three refused thefts |
 | `npm run verify` | Adds up the two funds above from the ledger. Add an address to check another |
 | `npm run thousand` | A funeral in a fund of 1,000 members. Add a number for another size |
 | `npm test` | Type checks, and the tests of the SDK and the app |
+| `npm run test:phone` | Plays the app in a phone-sized browser on testnet: the practice fund, and a real fund with four phones, passkeys, a lost phone and somebody who tries to leave. Takes about five minutes. Run `npx playwright install chromium` first |
 | `cargo test` | Contract tests, including random histories that must always add up. Needs Rust from [rustup](https://rustup.rs), which installs the right version by itself |
 
 To rebuild the contract you need Rust (through rustup) and the Stellar CLI 30.0.1: `scripts/build-contract.sh`. To upload your own copy, create a key with `stellar keys generate me --network testnet --fund` and run `scripts/upload.sh me`.
@@ -130,8 +144,9 @@ To rebuild the contract you need Rust (through rustup) and the Stellar CLI 30.0.
 
 ```
 contract/   the fund's contract and its tests (Rust)
+accounts/   opens passkey accounts at an address anybody can calculate (Rust)
 sdk/        client, practice fund, verifier and command line tools (TypeScript)
-app/        the web app (React)
+app/        the web app (React), and its phone tests in app/phone
 wasm/       the compiled contract that is on testnet
 ```
 
