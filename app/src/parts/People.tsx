@@ -53,7 +53,7 @@ export function AskSheet({ needed, onMe, onClose }: { needed?: number; onMe(me: 
           Continue
         </Action>
       </form>
-      <p className="note">This makes an account on this phone, with $500 of play money. Nothing in it is real.</p>
+      <p className="note">This makes an account on this device, with $500 of play money. Nothing in it is real.</p>
     </Sheet>
   );
 }

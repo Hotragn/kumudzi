@@ -81,7 +81,10 @@ function Screen({ onMe, asking, offline }: { onMe(me: Account): void; asking?: {
   const fund = useFundParts();
   const { id, society, me, practice, members, mine, totals, claims, rules, worth, show, officers } = fund;
   const [open, setOpen] = useState<Open | undefined>(asking && { sheet: 'let-in', ...asking });
-  const [tried, setTried] = useState<Attempts>({});
+  // A trial that ended with the false claim being closed does not ask for it again.
+  const [tried, setTried] = useState<Attempts>(() =>
+    practice && [...claims.values()].some(({ report, stage }) => report.book === me?.signer.address && stage.tag === 'Stopped') ? { daniel: 'Refused', claim: 'Refused' } : {},
+  );
   // A trial that is opened again goes on from where it was.
   const [started, setStarted] = useState(claims.size > 0);
   const close = () => setOpen(undefined);

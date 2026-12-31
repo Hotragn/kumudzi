@@ -38,7 +38,7 @@ class Mishap extends Component<{ children: ReactNode }, { broken: boolean }> {
     return (
       <div className="page notice" role="alert">
         <h1>This page stopped working</h1>
-        <p>Nothing you sent is lost. The fund itself is not on this phone.</p>
+        <p>Nothing you sent is lost. The fund itself is not on this device.</p>
         <button type="button" className="main" onClick={() => location.reload()}>
           Open it again
         </button>

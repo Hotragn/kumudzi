@@ -257,7 +257,7 @@ function Papers({ claim, name, born, yours }: { claim: Claim; name?: string; bor
       {!yours && (
         <Field
           label="Check the death certificate"
-          hint="Choose the copy the family sent you. It is only compared, and it never leaves this phone."
+          hint="Choose the copy the family sent you. It is only compared, and it never leaves this device."
           type="file"
           onChange={(event) => void compare(event.target.files?.[0])}
         />

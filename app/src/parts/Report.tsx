@@ -64,7 +64,7 @@ export function ReportSheet({ family, onClose, onSent }: { family: Member; onClo
       }
     >
       <p>
-        We are sorry. The people who confirm will look at the certificate. Then {worth(totals.active)}, one gift from each family, goes to {family.yours ? 'the account on this phone' : `${first(family.name)}’s family`}.
+        We are sorry. The people who confirm will look at the certificate. Then {worth(totals.active)}, one gift from each family, goes to {family.yours ? 'your account on this device' : `${first(family.name)}’s family`}.
       </p>
       <form id={form}>
         <div className="field">
@@ -84,7 +84,7 @@ export function ReportSheet({ family, onClose, onSent }: { family: Member; onClo
         <Field label="When" type="date" min="2000-01-01" max={today} value={died} onChange={(event) => setDied(event.target.value)} required problem="Choose the day they died." />
         <Field
           label="Photo or file of the death certificate"
-          hint="It stays on this phone. Send it to the people who confirm yourself, and the app shows them that it is the same file."
+          hint="It stays on this device. Send it to the people who confirm yourself, and the app shows them that it is the same file."
           type="file"
           onChange={(event) => setPaper(event.target.files?.[0])}
           required
@@ -113,8 +113,8 @@ export function ReportSheet({ family, onClose, onSent }: { family: Member; onClo
               value={fee}
               onChange={(event) => setFee(event.target.value)}
               required
-              hint="They are paid first, and the family receives the rest."
-              problem="Enter an amount such as 150."
+              hint={`They are paid first, out of the ${worth(totals.active)}. The family receives the rest.`}
+              problem="Enter the amount, in numbers."
             />
           </>
         )}

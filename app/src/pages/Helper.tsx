@@ -26,7 +26,7 @@ export function HelperPage({ fund, founder }: { fund: string; founder: string })
           <Action submit act={() => createAccount(name)} doing="Getting you ready">
             Continue
           </Action>
-          <p className="note">This makes an account on this phone. It is a test version with play money.</p>
+          <p className="note">This makes an account on this device. It is a test version with play money.</p>
         </form>
       )}
     </div>
