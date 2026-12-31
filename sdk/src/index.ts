@@ -2,6 +2,7 @@ export * from './activity.ts';
 export * from './amount.ts';
 export * from './code.ts';
 export * from './dollars.ts';
+export * from './names.ts';
 export * from './network.ts';
 export * from './passkey.ts';
 export * from './people.ts';

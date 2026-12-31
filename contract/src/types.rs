@@ -1,4 +1,4 @@
-use soroban_sdk::{contracterror, contracttype, Address, BytesN, String, Vec};
+use soroban_sdk::{contracterror, contracttype, Address, Bytes, BytesN, String, Vec};
 
 /// Fixed when the society is founded. Nobody can change them afterwards.
 #[contracttype]
@@ -18,7 +18,7 @@ pub struct Rules {
     pub notice: u64,
     /// How many officers must approve a claim.
     pub approvals: u32,
-    /// How many members must object to stop a claim.
+    /// How many members must object to stop a claim, or one in ten if that is more.
     pub objections: u32,
 }
 
@@ -61,6 +61,8 @@ pub struct Book {
     pub notice: Notice,
     /// The holder first, then the relatives they cover.
     pub people: Vec<Person>,
+    /// Their names, encrypted with a key that only the society's members have.
+    pub names: Bytes,
 }
 
 /// The owner of a book has asked for money back.
@@ -252,4 +254,6 @@ pub enum Error {
     Leaving = 35,
     /// A death was just confirmed, so nobody can collect until the funeral is paid.
     Held = 36,
+    /// The encrypted names take more than 3,000 bytes.
+    NamesTooLong = 37,
 }

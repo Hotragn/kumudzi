@@ -23,7 +23,7 @@ extern crate std;
 #[cfg(test)]
 mod test;
 
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
+use soroban_sdk::{contract, contractimpl, Address, Bytes, BytesN, Env, Vec};
 
 pub use types::*;
 
@@ -69,9 +69,16 @@ impl Society {
     }
 
     /// Opens a book. The first seal is the member, the others are relatives.
-    pub fn join(env: Env, member: Address, stamps: u32, people: Vec<BytesN<32>>) -> Result<Book, Error> {
+    /// `names` is what the society may know about them, encrypted by the member.
+    pub fn join(
+        env: Env,
+        member: Address,
+        stamps: u32,
+        people: Vec<BytesN<32>>,
+        names: Bytes,
+    ) -> Result<Book, Error> {
         member.require_auth();
-        books::open(&env, &member, stamps, people)
+        books::open(&env, &member, stamps, people, names)
     }
 
     /// Adds stamps to any book. Whoever pays, the stamps belong to the book.
@@ -101,10 +108,17 @@ impl Society {
         books::collect(&env, &owner, &book)
     }
 
-    /// Covers one more relative. Their waiting period starts now.
-    pub fn add_person(env: Env, owner: Address, book: Address, seal: BytesN<32>) -> Result<Book, Error> {
+    /// Covers one more relative. Their waiting period starts now. `names`
+    /// replaces the encrypted names in the book.
+    pub fn add_person(
+        env: Env,
+        owner: Address,
+        book: Address,
+        seal: BytesN<32>,
+        names: Bytes,
+    ) -> Result<Book, Error> {
         owner.require_auth();
-        books::add_person(&env, &owner, &book, seal)
+        books::add_person(&env, &owner, &book, seal, names)
     }
 
     /// Reports a death. The owner of the book or any officer can do it.
@@ -119,7 +133,8 @@ impl Society {
         claims::approve(&env, &officer, claim)
     }
 
-    /// One member objects. Enough objections stop the claim for good.
+    /// One member objects. Enough objections stop the claim for good. The owner
+    /// of the book it is about stops it alone, because they know who is alive.
     pub fn object(env: Env, owner: Address, book: Address, claim: u32) -> Result<Claim, Error> {
         owner.require_auth();
         claims::object(&env, &owner, &book, claim)
@@ -148,6 +163,11 @@ impl Society {
     /// How many more officers have to admit this address before it can join.
     pub fn admissions_needed(env: Env, member: Address) -> u32 {
         books::admissions_needed(&env, &member)
+    }
+
+    /// How many members have to object to stop a claim today.
+    pub fn objections_needed(env: Env) -> u32 {
+        claims::objections_needed(&store::rules(&env), &store::totals(&env))
     }
 
     pub fn totals(env: Env) -> Totals {

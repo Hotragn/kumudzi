@@ -7,7 +7,7 @@ mod officers;
 
 use soroban_sdk::testutils::{Address as _, Ledger, StellarAssetIssuer};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
-use soroban_sdk::{vec, Address, BytesN, Env, String, Vec};
+use soroban_sdk::{vec, Address, Bytes, BytesN, Env, String, Vec};
 
 use crate::{Report, Rules, Society, SocietyClient};
 
@@ -76,6 +76,11 @@ impl World {
         BytesN::from_array(&self.env, &[n; 32])
     }
 
+    /// Stands for encrypted names. The contract cannot read them.
+    pub fn names(&self) -> Bytes {
+        Bytes::from_array(&self.env, &[7; 100])
+    }
+
     pub fn someone(&self) -> Address {
         Address::generate(&self.env)
     }
@@ -91,8 +96,12 @@ impl World {
         let member = self.someone();
         self.mint.mint(&member, &(STAMP * 100));
         self.admit(&member);
-        self.society
-            .join(&member, &stamps, &vec![&self.env, self.seal(1), self.seal(2)]);
+        self.society.join(
+            &member,
+            &stamps,
+            &vec![&self.env, self.seal(1), self.seal(2)],
+            &self.names(),
+        );
         member
     }
 

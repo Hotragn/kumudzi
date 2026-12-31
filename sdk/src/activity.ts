@@ -6,7 +6,9 @@ import { RoomyServer } from './rpc.ts';
 export type Happening =
   | { type: 'joined'; book: string; stamps: number; people: number }
   | { type: 'bought'; book: string; payer: string; stamps: number }
-  | { type: 'cashed_in'; book: string; stamps: number }
+  | { type: 'notice_given'; book: string; keep: number; ends: bigint }
+  | { type: 'notice_cancelled'; book: string }
+  | { type: 'collected'; book: string; stamps: number }
   | { type: 'reported'; book: string; claim: number; reporter: string }
   | { type: 'approved'; claim: number; officer: string }
   | { type: 'objected'; claim: number; book: string }
@@ -19,7 +21,9 @@ export type Entry = Happening & { id: string; at: Date; hash: string };
 const TOPICS: Record<string, string> = {
   joined: 'book',
   bought: 'book',
-  cashed_in: 'book',
+  notice_given: 'book',
+  notice_cancelled: 'book',
+  collected: 'book',
   reported: 'book',
   approved: 'claim',
   objected: 'claim',

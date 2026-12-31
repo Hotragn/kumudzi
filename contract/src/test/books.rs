@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use soroban_sdk::{vec, Vec};
+use soroban_sdk::{vec, Bytes, Vec};
 
 use super::{World, NOTICE, STAMP, WAITING, WINDOW};
 use crate::{Error, Report};
@@ -72,7 +72,7 @@ fn a_new_relative_has_their_own_waiting_period() {
     let w = World::new();
     let member = w.member(2);
     w.wait(WAITING);
-    w.society.add_person(&member, &member, &w.seal(3));
+    w.society.add_person(&member, &member, &w.seal(3), &w.names());
     let early = w.society.try_report(&member, &w.death(&member, 2));
     assert_eq!(early, Err(Ok(Error::StillWaiting)));
     w.society.report(&member, &w.death(&member, 1));
@@ -87,7 +87,7 @@ fn only_people_two_officers_admitted_can_join() {
         w.mint.mint(who, &(STAMP * 9));
     }
     assert_eq!(
-        w.society.try_join(&stranger, &1, &seals),
+        w.society.try_join(&stranger, &1, &seals, &w.names()),
         Err(Ok(Error::NotAdmitted))
     );
     let own = w.society.try_admit(&stranger, &vec![&w.env, stranger.clone()]);
@@ -99,13 +99,13 @@ fn only_people_two_officers_admitted_can_join() {
     }
     assert_eq!(w.society.admissions_needed(&stranger), 1);
     assert_eq!(
-        w.society.try_join(&stranger, &1, &seals),
+        w.society.try_join(&stranger, &1, &seals, &w.names()),
         Err(Ok(Error::NotAdmitted))
     );
     w.society.admit(&w.officers[1], &vec![&w.env, stranger.clone()]);
-    w.society.join(&stranger, &1, &seals);
+    w.society.join(&stranger, &1, &seals, &w.names());
     // Officers belong to the society from the start.
-    w.society.join(officer, &1, &seals);
+    w.society.join(officer, &1, &seals, &w.names());
 }
 
 #[test]
@@ -118,7 +118,13 @@ fn refuses_books_that_make_no_sense() {
     let one = vec![&w.env, w.seal(1)];
     let nobody = Vec::new(&w.env);
     let many = Vec::from_iter(&w.env, (0..13).map(|n| w.seal(n)));
-    let join = |who, stamps, people| w.society.try_join(who, &stamps, people).err().unwrap().unwrap();
+    let join = |who, stamps, people| {
+        w.society
+            .try_join(who, &stamps, people, &w.names())
+            .err()
+            .unwrap()
+            .unwrap()
+    };
     assert_eq!(join(&member, 1, &one), Error::AlreadyMember);
     assert_eq!(join(&other, 0, &one), Error::BadStampCount);
     assert_eq!(join(&other, 1_001, &one), Error::BadStampCount);
@@ -198,6 +204,34 @@ fn a_gap_never_becomes_cover_however_often_the_book_is_filled() {
     w.society.buy_stamps(&short, &short, &1);
     let report = w.society.try_report(&short, &gap);
     assert_eq!(report, Err(Ok(Error::StillWaiting)));
+}
+
+#[test]
+fn refilling_long_after_the_last_funeral_starts_the_waiting_period_again() {
+    let w = World::new();
+    let (soon, late, long) = (w.member(1), w.member(1), w.member(9));
+    w.wait(WAITING);
+    w.funeral(&long, 1);
+    w.wait(NOTICE - 1);
+    w.society.buy_stamps(&soon, &soon, &1);
+    w.wait(1);
+    w.society.buy_stamps(&late, &late, &1);
+    w.society.report(&soon, &w.death(&soon, 1));
+    let report = w.society.try_report(&late, &w.death(&late, 1));
+    assert_eq!(report, Err(Ok(Error::StillWaiting)));
+}
+
+#[test]
+fn keeps_encrypted_names_but_not_a_whole_file() {
+    let w = World::new();
+    let member = w.member(1);
+    assert_eq!(w.society.book(&member).names, w.names());
+    let more = Bytes::from_array(&w.env, &[8; 200]);
+    w.society.add_person(&member, &member, &w.seal(3), &more);
+    assert_eq!(w.society.book(&member).names, more);
+    let file = Bytes::from_array(&w.env, &[8; 3_001]);
+    let refused = w.society.try_add_person(&member, &member, &w.seal(4), &file);
+    assert_eq!(refused, Err(Ok(Error::NamesTooLong)));
 }
 
 proptest! {

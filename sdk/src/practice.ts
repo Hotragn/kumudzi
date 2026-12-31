@@ -8,7 +8,7 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { UNIT } from './amount.ts';
 import { fund, openAccounts, practiceDollar } from './dollars.ts';
 import type { Network } from './network.ts';
-import { newPerson, paperHash, sealOf, type PersonDetails } from './people.ts';
+import { newPerson, paperHash, type PersonDetails } from './people.ts';
 import { ledgerTime } from './rpc.ts';
 import { keySigner, type Signer } from './signer.ts';
 import { Society, type Book, type Claim } from './society.ts';
@@ -25,6 +25,8 @@ export interface Practice {
   actors: Actor[];
   /** Names behind the seals. */
   people: PersonDetails[];
+  /** The transaction that opened the accounts, in which Isaac changed his pounds. */
+  opened: string;
 }
 
 export interface Note {
@@ -44,6 +46,10 @@ export const PRACTICE = {
   objections: 2,
   /** What the funeral home asks for. The family gets the rest. */
   fee: 150n * UNIT,
+  /** What Isaac changes into his share of the fund. */
+  pounds: 75n * UNIT,
+  /** In seconds. A real fund would take about 30 days. */
+  notice: 60n,
 };
 
 export const NEIGHBOURS = [
@@ -90,11 +96,14 @@ export async function openPractice(network: Network, say: (note: Note) => void):
         actors.map(({ id, secret }) => ({
           key: Keypair.fromSecret(secret),
           dollars: id === 'home' ? 0n : id === 'you' ? 5n * price : price,
-          ...(id === 'isaac' && { pounds: (price * 3n) / 4n }),
+          ...(id === 'isaac' && { pounds: PRACTICE.pounds }),
         })),
       ),
     )
-    .then((hash) => say({ text: 'Opened nine accounts with practice money', hash }));
+    .then((hash) => {
+      say({ text: 'Opened nine accounts with practice money. Isaac, in London, changed 75 pounds into 100 dollars', hash });
+      return hash;
+    });
   const founding = fund(network, founder.publicKey()).then(async () => {
     const founded = await Society.found(
       network,
@@ -106,6 +115,7 @@ export async function openPractice(network: Network, say: (note: Note) => void):
         // A real fund gives people time. Here a visitor would only sit and wait.
         waiting: 0n,
         window: 0n,
+        notice: PRACTICE.notice,
         approvals: PRACTICE.approvals,
         objections: PRACTICE.objections,
       },
@@ -114,7 +124,7 @@ export async function openPractice(network: Network, say: (note: Note) => void):
     say({ text: `Started the ${PRACTICE.name} fund`, hash: founded.hash });
     return founded.value;
   });
-  const [society] = await Promise.all([founding, accounts]);
+  const [society, opened] = await Promise.all([founding, accounts]);
 
   const people: PersonDetails[] = [];
   await Promise.all(
@@ -122,11 +132,11 @@ export async function openPractice(network: Network, say: (note: Note) => void):
       const covered = [newPerson(name, born)];
       if (id === 'ruth') covered.push(newPerson(RUTHS_MOTHER.name, RUTHS_MOTHER.born));
       people.push(...covered);
-      const { hash } = await society.join(signerOf(practiceActor(actors, id)), PRACTICE.stamps, covered.map(sealOf));
+      const { hash } = await society.join(signerOf(practiceActor(actors, id)), PRACTICE.stamps, covered);
       say({ text: `${name} put in money for ${PRACTICE.stamps} funerals`, hash, joined: id });
     }),
   );
-  return { society: society.id, actors, people };
+  return { society: society.id, actors, people, opened };
 }
 
 export const practiceActor = (actors: Actor[], id: string): Actor => actors.find((actor) => actor.id === id)!;
@@ -152,8 +162,8 @@ export interface Move {
 export function neighboursMove(network: Network, practice: Practice, { books, claims }: Scene): Move | undefined {
   const society = new Society(network, practice.society);
   const who = (id: string) => practiceActor(practice.actors, id);
-  const [you, ruth] = [addressOf(who('you')), addressOf(who('ruth'))];
-  if (!books.has(you)) return;
+  const [ruth, daniel] = [addressOf(who('ruth')), addressOf(who('daniel'))];
+  if (!books.has(addressOf(who('you')))) return;
 
   const all = [...claims];
   if (!all.some(([, { report }]) => report.book === ruth)) {
@@ -174,10 +184,21 @@ export function neighboursMove(network: Network, practice: Practice, { books, cl
     };
   }
   for (const [id, claim] of all) {
-    const doubted = claim.report.book === you;
-    if (!doubted && claim.report.book !== ruth) continue;
+    // Only a visitor who wants the money reports that Daniel has died.
+    const alive = claim.report.book === daniel;
+    if (!alive && claim.report.book !== ruth) continue;
     // Two open tabs can report the same death twice. Only one of them is ever paid.
     if (books.get(claim.report.book)?.people?.[claim.report.person]?.buried) continue;
+    if (alive) {
+      if (claim.stage.tag !== 'Reported') continue;
+      return {
+        key: `alive ${id}`,
+        async act() {
+          const { hash } = await society.object(signerOf(who('daniel')), daniel, id);
+          return { text: 'Daniel Moyo said that he is alive', hash };
+        },
+      };
+    }
     if (claim.stage.tag === 'Approved') {
       return {
         key: `pay ${id}`,
@@ -188,19 +209,8 @@ export function neighboursMove(network: Network, practice: Practice, { books, cl
       };
     }
     if (claim.stage.tag !== 'Reported') continue;
-    if (doubted) {
-      const doubter = ['esnath', 'daniel'].map(who).find((actor) => !claim.objections.includes(addressOf(actor)));
-      if (!doubter) continue;
-      return {
-        key: `object ${id} ${doubter.id}`,
-        async act() {
-          const { hash } = await society.object(signerOf(doubter), addressOf(doubter), id);
-          return { text: `${doubter.name} said this is not true`, hash };
-        },
-      };
-    }
     // The second answer is yours. If you say no, somebody else looks at it too.
-    const confirming = claim.approvals.length === 0 ? who('daniel') : claim.objections.includes(you) ? who('esnath') : undefined;
+    const confirming = claim.approvals.length === 0 ? who('daniel') : claim.objections.includes(addressOf(who('you'))) ? who('esnath') : undefined;
     if (confirming) {
       return {
         key: `approve ${id} ${confirming.id}`,

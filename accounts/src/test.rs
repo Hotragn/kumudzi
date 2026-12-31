@@ -1,4 +1,3 @@
-use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{contractimport, Address, Bytes, BytesN, Env};
 
 use crate::{Accounts, AccountsClient};
@@ -12,9 +11,18 @@ mod smart_account {
     );
 }
 
+/// The contract that checks passkey signatures, also theirs. Accounts ask it about their key when they open.
+mod verifier {
+    use super::*;
+    contractimport!(
+        file = "fixtures/passkey_verifier.wasm",
+        sha256 = "e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76"
+    );
+}
+
 fn accounts(env: &Env) -> (AccountsClient<'_>, Address) {
     let code: BytesN<32> = env.deployer().upload_contract_wasm(smart_account::WASM);
-    let verifier = Address::generate(env);
+    let verifier = env.register(verifier::WASM, ());
     let id = env.register(Accounts, (code, verifier.clone()));
     (AccountsClient::new(env, &id), verifier)
 }

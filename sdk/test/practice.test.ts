@@ -8,6 +8,7 @@ const practice = {
   society: 'CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E',
   actors: ids.map((id) => ({ id, name: id, secret: Keypair.random().secret() })),
   people: [],
+  opened: '',
 };
 const at = (id: string) => addressOf(practiceActor(practice.actors, id));
 const books = (...who: string[]) => new Map(who.map((id) => [at(id), {} as Book]));
@@ -51,9 +52,8 @@ test('the money is sent once it is confirmed, and only once', () => {
   assert.equal(next(['you'], claim('ruth', 'Paid', ['daniel', 'you'])), undefined);
 });
 
-test('two neighbours object to your false report, one after the other', () => {
+test('a living neighbour stops your false report alone', () => {
   const paid = claim('ruth', 'Paid');
-  assert.equal(next(['you'], paid, claim('you', 'Reported')), 'object 1 esnath');
-  assert.equal(next(['you'], paid, claim('you', 'Reported', [], ['esnath'])), 'object 1 daniel');
-  assert.equal(next(['you'], paid, claim('you', 'Stopped', [], ['esnath', 'daniel'])), undefined);
+  assert.equal(next(['you'], paid, claim('daniel', 'Reported')), 'alive 1');
+  assert.equal(next(['you'], paid, claim('daniel', 'Stopped', [], ['daniel'])), undefined);
 });

@@ -1,5 +1,5 @@
 //! Membership: opening a book, buying stamps and taking money out after a notice.
-use soroban_sdk::{token::TokenClient, Address, BytesN, Env, Vec};
+use soroban_sdk::{token::TokenClient, Address, Bytes, BytesN, Env, Vec};
 
 use crate::events::{Bought, Collected, Joined, NoticeCancelled, NoticeGiven};
 use crate::store;
@@ -7,6 +7,8 @@ use crate::types::{Book, Error, Key, Notice, Person, Rules, Totals};
 
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
+/// In bytes. Enough for the names, birth dates and salts of 12 people.
+const MAX_NAMES: u32 = 3_000;
 
 /// Records one officer's consent. An address may join once as many officers
 /// have admitted it as are needed to approve a claim.
@@ -37,7 +39,13 @@ pub fn admissions_needed(env: &Env, member: &Address) -> u32 {
         .saturating_sub(store::standing(&officers, &admitted_by))
 }
 
-pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) -> Result<Book, Error> {
+pub fn open(
+    env: &Env,
+    member: &Address,
+    stamps: u32,
+    seals: Vec<BytesN<32>>,
+    names: Bytes,
+) -> Result<Book, Error> {
     if store::book(env, member).is_ok() {
         return Err(Error::AlreadyMember);
     }
@@ -59,6 +67,7 @@ pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) ->
         lapsed_from: 0,
         notice: Notice::default(),
         people: Vec::new(env),
+        names: short(names)?,
     };
     for seal in seals {
         cover(env, &mut book, seal)?;
@@ -183,9 +192,16 @@ pub fn hold(rules: &Rules) -> u64 {
     2 * rules.window
 }
 
-pub fn add_person(env: &Env, owner: &Address, id: &Address, seal: BytesN<32>) -> Result<Book, Error> {
+pub fn add_person(
+    env: &Env,
+    owner: &Address,
+    id: &Address,
+    seal: BytesN<32>,
+    names: Bytes,
+) -> Result<Book, Error> {
     let mut book = owned(env, owner, id)?;
     cover(env, &mut book, seal)?;
+    book.names = short(names)?;
     store::save(env, &Key::Book(id.clone()), &book);
     Ok(book)
 }
@@ -231,8 +247,10 @@ fn must_collect(env: &Env, book: &Book, left: u32) -> bool {
 fn resume(env: &Env, totals: &Totals, book: &mut Book) {
     let now = env.ledger().timestamp();
     let ended = cover_ended(env, totals, book).unwrap_or(now);
-    // Someone who gave to every funeral so far does not have to wait again.
-    let gave_to_all = book.until == totals.funerals && ended == store::turn(env, book.until).paid_at;
+    // Someone who gave to every funeral so far, and fills the book again soon,
+    // does not have to wait again. After that, they could be waiting for a death.
+    let soon = now < ended.saturating_add(store::rules(env).notice);
+    let gave_to_all = book.until == totals.funerals && ended == store::turn(env, book.until).paid_at && soon;
     book.lapsed_from = book.resumed;
     book.lapsed = ended;
     book.notice = Notice::default();
@@ -250,6 +268,13 @@ fn resume(env: &Env, totals: &Totals, book: &mut Book) {
     book.until = totals.funerals;
     book.resumed = now;
     book.emptied = 0;
+}
+
+fn short(names: Bytes) -> Result<Bytes, Error> {
+    if names.len() > MAX_NAMES {
+        return Err(Error::NamesTooLong);
+    }
+    Ok(names)
 }
 
 fn cover(env: &Env, book: &mut Book, seal: BytesN<32>) -> Result<(), Error> {

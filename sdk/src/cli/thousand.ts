@@ -22,7 +22,6 @@ import {
   newPerson,
   paperHash,
   pause,
-  sealOf,
   submitOrFail,
 } from '../index.ts';
 
@@ -66,6 +65,7 @@ const { value: society, hash: founded } = await Society.found(
     stamp: UNIT,
     waiting: 0n,
     window: 0n,
+    notice: 0n,
     approvals: 2,
     objections: 3,
   },
@@ -85,7 +85,7 @@ async function joinNext(): Promise<void> {
   for (let key = queue.pop(); key; key = queue.pop()) {
     for (let attempt = 1; ; attempt++) {
       try {
-        await society.join(keySigner(key), 2, [sealOf(newPerson(`Member ${key.publicKey()}`, '1980-01-01'))]);
+        await society.join(keySigner(key), 2, [newPerson(`Member ${key.publicKey()}`, '1980-01-01')]);
         break;
       } catch (error) {
         // The answer may have been lost after the transaction went through.

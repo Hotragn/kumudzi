@@ -198,7 +198,7 @@ fn an_officer_cannot_approve_their_own_claim() {
     let w = World::new();
     let officer = &w.officers[0];
     w.mint.mint(officer, &STAMP);
-    w.society.join(officer, &1, &vec![&w.env, w.seal(5)]);
+    w.society.join(officer, &1, &vec![&w.env, w.seal(5)], &w.names());
     let member = w.member(1);
     w.wait(WAITING);
     let own = w.society.report(officer, &w.death(officer, 0));
@@ -252,4 +252,46 @@ fn a_member_must_sign_for_their_own_money() {
     }]);
     assert!(w.society.try_give_notice(&member, &member, &0).is_err());
     assert_eq!(w.society.book(&member).given_notice(), None);
+}
+
+#[test]
+fn a_living_member_stops_a_false_claim_alone() {
+    let w = World::new();
+    let (member, _other) = (w.member(4), w.member(4));
+    w.wait(WAITING);
+    // Two dishonest officers want the member's money, and wait until nobody else can object.
+    let claim = w.society.report(&w.officers[0], &w.death(&member, 0));
+    w.approve(claim);
+    w.wait(WINDOW);
+    w.society.object(&member, &member, &claim);
+    assert_eq!(w.society.claim(&claim).stage, Stage::Stopped);
+    assert_eq!(w.society.try_pay(&claim), Err(Ok(Error::ClaimClosed)));
+}
+
+#[test]
+fn a_member_with_an_empty_book_can_stop_a_claim_about_their_own_family() {
+    let w = World::new();
+    let (member, other) = (w.member(1), w.member(3));
+    w.wait(WAITING);
+    let death = w.death(&member, 1);
+    w.funeral(&other, 1);
+    assert_eq!(w.stamps_left(&member), 0);
+    let claim = w.society.report(&w.officers[0], &death);
+    w.society.object(&member, &member, &claim);
+    assert_eq!(w.society.claim(&claim).stage, Stage::Stopped);
+}
+
+#[test]
+fn a_large_society_is_not_stopped_by_two_members() {
+    let w = World::new();
+    let members: std::vec::Vec<_> = (0..31).map(|_| w.member(2)).collect();
+    assert_eq!(w.society.objections_needed(), 4);
+    w.wait(WAITING);
+    let claim = w.society.report(&members[0], &w.death(&members[0], 1));
+    for member in &members[1..4] {
+        w.society.object(member, member, &claim);
+    }
+    assert_eq!(w.society.claim(&claim).stage, Stage::Reported);
+    w.society.object(&members[4], &members[4], &claim);
+    assert_eq!(w.society.claim(&claim).stage, Stage::Stopped);
 }

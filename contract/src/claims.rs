@@ -8,6 +8,8 @@ use crate::types::{Book, Claim, Due, Error, Key, Notice, Payout, Person, Report,
 
 /// A member's own reports of one death. Officers can report again after that.
 const MAX_REPORTS: u32 = 5;
+/// In a large society one family in ten has to object, or a handful could stop every funeral.
+const ONE_IN: u32 = 10;
 
 pub fn report(env: &Env, reporter: &Address, report: Report) -> Result<u32, Error> {
     let mut book = store::book(env, &report.book)?;
@@ -93,27 +95,30 @@ pub fn object(env: &Env, owner: &Address, book_id: &Address, id: u32) -> Result<
     let mut claim = store::claim(env, id)?;
     let rules = store::rules(env);
     let now = env.ledger().timestamp();
+    let book = books::owned(env, owner, book_id)?;
+    // Somebody whose own family it is about can stop it until it is paid.
+    let theirs = claim.report.book == *book_id;
     let open = match claim.stage {
         Stage::Reported => true,
-        Stage::Approved(at) => now < at + rules.window,
+        Stage::Approved(at) => theirs || now < at + rules.window,
         Stage::Stopped | Stage::Paid(_) => false,
     };
     if !open {
         return Err(Error::ClaimClosed);
     }
-    let book = books::owned(env, owner, book_id)?;
+    let totals = store::totals(env);
     let waited = book
         .people
         .iter()
         .any(|person| person.since + rules.waiting <= now);
-    if !waited || books::cover_ended(env, &store::totals(env), &book).is_some() {
+    if !theirs && (!waited || books::cover_ended(env, &totals, &book).is_some()) {
         return Err(Error::CannotObject);
     }
     if claim.objections.contains(book_id) {
         return Err(Error::AlreadyAnswered);
     }
     claim.objections.push_back(book_id.clone());
-    if claim.objections.len() >= rules.objections {
+    if theirs || claim.objections.len() >= objections_needed(&rules, &totals) {
         claim.stage = Stage::Stopped;
     }
     store::save(env, &Key::Claim(id), &claim);
@@ -123,6 +128,10 @@ pub fn object(env: &Env, owner: &Address, book_id: &Address, id: u32) -> Result<
     }
     .publish(env);
     Ok(claim)
+}
+
+pub fn objections_needed(rules: &Rules, totals: &Totals) -> u32 {
+    rules.objections.max(totals.active.div_ceil(ONE_IN))
 }
 
 pub fn pay(env: &Env, id: u32) -> Result<Payout, Error> {

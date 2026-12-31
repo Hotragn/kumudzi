@@ -15,7 +15,6 @@ import {
   paperHash,
   practiceActor,
   practiceDollar,
-  sealOf,
   signerOf,
   stampsLeft,
   yourself,
@@ -63,7 +62,7 @@ async function refused(attempt: string, action: () => Promise<unknown>) {
 }
 
 console.log('\nYou join them');
-const joined = await society.join(you, PRACTICE.stamps, [sealOf(yourself())]);
+const joined = await society.join(you, PRACTICE.stamps, [yourself()]);
 say({ text: `You put in money for ${PRACTICE.stamps} funerals`, hash: joined.hash });
 
 console.log("\nRuth's mother dies");
@@ -76,9 +75,10 @@ for (const id of ['home', 'ruth']) {
 }
 
 console.log('\nYou try to take the money');
-await refused("You ask for Daniel's money", () => society.cashIn(you, addressOf(actor('daniel')), 1));
+const daniel = addressOf(actor('daniel'));
+await refused("You ask for Daniel's money", () => society.giveNotice(you, daniel, 0));
 const fake = await society.report(you, {
-  book: you.address,
+  book: daniel,
   person: 0,
   died: await ledgerTime(TESTNET),
   director: you.address,
@@ -86,15 +86,18 @@ const fake = await society.report(you, {
   family: you.address,
   papers: paperHash(new Uint8Array()),
 });
-say({ text: 'You report your own death and ask to be paid for it', hash: fake.hash });
+say({ text: 'You report that Daniel has died, and ask for the money to come to you', hash: fake.hash });
 await refused('You confirm it yourself', () => society.approve(you, fake.value));
 const claims = await neighbours();
 if (claims.get(fake.value)?.stage.tag !== 'Stopped') throw new Error('The false report was not stopped');
-console.log('  The false report is closed');
+console.log('  That closes the false report at once');
 
 const [book, totals] = await Promise.all([society.book(you.address), society.totals()]);
 const left = PRACTICE.stamp * BigInt(stampsLeft(book, totals));
-console.log(`\nYou still have $${formatAmount(left)} in the fund. You can take it out on any day.`);
+const asked = await society.giveNotice(you, you.address, 0);
+say({ text: `You ask for your own $${formatAmount(left)} back`, hash: asked.hash });
+await refused('You want it before the next funeral', () => society.collect(you, you.address));
+console.log('  It comes back in a minute here, and after about 30 days in a real fund. Until then it still counts.\n');
 console.log(`The fund: ${explorer('contract', society.id)}`);
 console.log(`Check its money yourself: npm run verify -- ${society.id}`);
 console.log(`Opened in ${opened} seconds, done in ${seconds()}.`);

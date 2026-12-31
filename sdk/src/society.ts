@@ -13,7 +13,9 @@ import contract from './interface.json' with { type: 'json' };
 import { codeHash } from './code.ts';
 import { assetOf, balanceOf } from './dollars.ts';
 import { send } from './invoke.ts';
+import { lockNames } from './names.ts';
 import type { Network } from './network.ts';
+import { sealOf, type PersonDetails } from './people.ts';
 import { NotSentError, RoomyServer, UnknownOutcomeError, pause, submit } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
@@ -26,7 +28,7 @@ export interface Rules {
   /** Seconds. */
   waiting: bigint;
   window: bigint;
-  /** How long money stays in the count after somebody asks for it back. */
+  /** How long money still counts for funerals after somebody asks for it back. */
   notice: bigint;
   approvals: number;
   objections: number;
@@ -39,6 +41,8 @@ export interface Totals {
   stamps: bigint;
   claims: number;
   unsent: bigint;
+  /** Unix seconds. Nobody can collect before, because a death was confirmed. */
+  held_until: bigint;
 }
 
 export interface Person {
@@ -67,9 +71,12 @@ export interface Book {
   /** Unix seconds: when the present stamps began to count. */
   resumed: bigint;
   emptied: bigint;
+  lapsed_from: bigint;
   lapsed: bigint;
   notice: Notice;
   people: Person[];
+  /** Encrypted, see names.ts. */
+  names: Uint8Array;
 }
 
 export interface Report {
@@ -206,17 +213,20 @@ export class Society {
 
   admit = (officer: Signer, members: string[]) =>
     this.write<void>(officer, 'admit', { officer: officer.address, members });
-  join = (member: Signer, stamps: number, people: Uint8Array[]) =>
-    this.spend(member, stamps, 'join', { member: member.address, stamps, people });
+  /** With the names key of the society, its members can read who joined. */
+  join = async (member: Signer, stamps: number, people: PersonDetails[], key?: string) =>
+    this.spend(member, stamps, 'join', { member: member.address, stamps, people: people.map(sealOf), names: await locked(people, key) });
   buyStamps = (payer: Signer, book: string, stamps: number) =>
     this.spend(payer, stamps, 'buy_stamps', { payer: payer.address, book, stamps });
   giveNotice = (owner: Signer, book: string, keep: number) =>
     this.write<Book>(owner, 'give_notice', { owner: owner.address, book, keep });
   cancelNotice = (owner: Signer, book: string) =>
     this.write<Book>(owner, 'cancel_notice', { owner: owner.address, book });
-  collect = (sender: Signer, book: string) => this.write<Book>(sender, 'collect', { book });
-  addPerson = (owner: Signer, book: string, seal: Uint8Array) =>
-    this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal });
+  collect = (owner: Signer, book: string) =>
+    this.write<Book>(owner, 'collect', { owner: owner.address, book });
+  /** `all` is everybody in the book, with the new person at the end. */
+  addPerson = async (owner: Signer, book: string, all: PersonDetails[], key?: string) =>
+    this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal: sealOf(all.at(-1)!), names: await locked(all, key) });
   report = (reporter: Signer, report: Report) =>
     this.write<number>(reporter, 'report', { reporter: reporter.address, report });
   approve = (officer: Signer, claim: number) =>
@@ -327,6 +337,12 @@ function unwrap<T>(result: unknown): T {
   const wrapped = result as { unwrap?: () => T };
   return typeof wrapped?.unwrap === 'function' ? wrapped.unwrap() : (result as T);
 }
+
+const locked = async (people: PersonDetails[], key?: string) => (key ? lockNames(key, people) : new Uint8Array());
+
+/** How many members have to object to stop a claim. The contract counts the same way. */
+export const objectionsNeeded = ({ objections }: Pick<Rules, 'objections'>, { active }: Pick<Totals, 'active'>) =>
+  Math.max(objections, Math.ceil(active / 10));
 
 /** How many more funerals a book's stamps reach. */
 export const stampsLeft = (book: Pick<Book, 'until'>, totals: Pick<Totals, 'funerals'>) =>
