@@ -15,28 +15,17 @@ fn stamps_are_paid_for_and_counted() {
 }
 
 #[test]
-fn unused_stamps_turn_back_into_money() {
-    let w = World::new();
-    let member = w.member(4);
-    w.society.cash_in(&member, &member, &3);
-    assert_eq!(w.stamps_left(&member), 1);
-    assert_eq!(w.society.totals().active, 1);
-    w.society.cash_in(&member, &member, &1);
-    assert_eq!(w.society.totals().active, 0);
-    assert_eq!(w.token.balance(&member), 100 * STAMP);
-    let more = w.society.try_cash_in(&member, &member, &1);
-    assert_eq!(more, Err(Ok(Error::NotEnoughStamps)));
-}
-
-#[test]
-fn a_relative_abroad_can_buy_stamps_but_not_cash_them_in() {
+fn a_relative_abroad_can_buy_stamps_but_not_take_them_back() {
     let w = World::new();
     let mother = w.member(1);
     let son = w.member(1);
     w.society.buy_stamps(&son, &mother, &5);
     assert_eq!(w.stamps_left(&mother), 6);
     assert_eq!(w.token.balance(&son), 94 * STAMP);
-    assert_eq!(w.society.try_cash_in(&son, &mother, &5), Err(Ok(Error::NotOwner)));
+    assert_eq!(
+        w.society.try_give_notice(&son, &mother, &1),
+        Err(Ok(Error::NotOwner))
+    );
 }
 
 #[test]
@@ -156,7 +145,7 @@ fn an_empty_book_cannot_be_filled_after_a_death() {
     let w = World::new();
     let member = w.member(2);
     w.wait(WAITING);
-    w.society.cash_in(&member, &member, &2);
+    w.leave(&member);
     w.wait(10);
     let death = w.death(&member, 1);
     w.wait(10);

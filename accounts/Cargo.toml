@@ -1,0 +1,17 @@
+[package]
+name = "kumudzi-accounts"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.93"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "30.1.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.1.0", features = ["testutils"] }

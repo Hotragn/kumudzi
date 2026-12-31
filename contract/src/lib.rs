@@ -2,8 +2,9 @@
 //!
 //! Members buy stamps in advance. One stamp is one member's gift to one
 //! funeral. When a death is confirmed, one stamp is used in every live book and
-//! the money goes to the funeral director and the family. Unused stamps can be
-//! turned back into money by the member at any time.
+//! the money goes to the funeral director and the family. Members can take unused
+//! stamps back as money after a notice, so nobody can leave between a death and
+//! its payment.
 //!
 //! Books are not touched when a funeral is paid. Each one stores the number of
 //! the last funeral its stamps reach, and the society counts how many books end
@@ -26,6 +27,9 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
 
 pub use types::*;
 
+/// In seconds. Longer than this would keep members' money from them.
+const LONGEST_NOTICE: u64 = 365 * 24 * 3600;
+
 #[contract]
 pub struct Society;
 
@@ -37,6 +41,9 @@ impl Society {
         }
         if rules.objections == 0 {
             return Err(Error::BadObjections);
+        }
+        if !(rules.window..=LONGEST_NOTICE).contains(&rules.notice) {
+            return Err(Error::BadNotice);
         }
         // One spare officer, so a claim can go ahead when it concerns one of them.
         let repeated = (0..officers.len()).any(|i| {
@@ -72,10 +79,23 @@ impl Society {
         books::buy(&env, &payer, &book, stamps)
     }
 
-    /// Turns unused stamps back into money for the owner of the book.
-    pub fn cash_in(env: Env, owner: Address, book: Address, stamps: u32) -> Result<Book, Error> {
+    /// Asks for money back for all stamps above `keep`. With zero, the owner
+    /// leaves. Until the notice ends, the stamps still give to funerals.
+    pub fn give_notice(env: Env, owner: Address, book: Address, keep: u32) -> Result<Book, Error> {
         owner.require_auth();
-        books::cash_in(&env, &owner, &book, stamps)
+        books::give_notice(&env, &owner, &book, keep)
+    }
+
+    /// Takes back a notice that is still running.
+    pub fn cancel_notice(env: Env, owner: Address, book: Address) -> Result<Book, Error> {
+        owner.require_auth();
+        books::cancel_notice(&env, &owner, &book)
+    }
+
+    /// Pays the owner once the notice is over. Anyone can send this, so nobody
+    /// can hold a finished notice in reserve.
+    pub fn collect(env: Env, book: Address) -> Result<Book, Error> {
+        books::collect(&env, &book)
     }
 
     /// Covers one more relative. Their waiting period starts now.

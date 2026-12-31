@@ -3,14 +3,16 @@
 use proptest::prelude::*;
 use soroban_sdk::Address;
 
-use super::{World, STAMP, WAITING, WINDOW};
+use super::{World, NOTICE, STAMP, WAITING, WINDOW};
 use crate::Stage;
 
 #[derive(Clone, Debug)]
 enum Step {
     Join(u32),
     Buy(usize, u32),
-    CashIn(usize, u32),
+    GiveNotice(usize, u32),
+    CancelNotice(usize),
+    Collect(usize),
     Report(usize, u32),
     Object(usize, usize),
     Pay(usize),
@@ -21,11 +23,13 @@ fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         (1..6u32).prop_map(Step::Join),
         (any::<usize>(), 1..4u32).prop_map(|(b, n)| Step::Buy(b, n)),
-        (any::<usize>(), 1..4u32).prop_map(|(b, n)| Step::CashIn(b, n)),
+        (any::<usize>(), 0..3u32).prop_map(|(b, n)| Step::GiveNotice(b, n)),
+        any::<usize>().prop_map(Step::CancelNotice),
+        any::<usize>().prop_map(Step::Collect),
         (any::<usize>(), 0..2u32).prop_map(|(b, p)| Step::Report(b, p)),
         (any::<usize>(), any::<usize>()).prop_map(|(b, c)| Step::Object(b, c)),
         any::<usize>().prop_map(Step::Pay),
-        prop_oneof![Just(WINDOW), Just(WAITING)].prop_map(Step::Wait),
+        prop_oneof![Just(WINDOW), Just(NOTICE), Just(WAITING)].prop_map(Step::Wait),
     ]
 }
 
@@ -58,17 +62,34 @@ proptest! {
                     let book = &books[b % books.len()];
                     let payer = w.someone();
                     w.mint.mint(&payer, &(stamps as i128 * STAMP));
-                    w.society.buy_stamps(&payer, book, &stamps);
-                    paid_in += stamps as i128 * STAMP;
+                    let left = w.stamps_left(book);
+                    let kept = w.society.book(book).given_notice().map(|notice| notice.keep);
+                    let bought = w.society.try_buy_stamps(&payer, book, &stamps).is_ok();
+                    prop_assert_eq!(bought, left == 0 || kept != Some(0));
+                    if bought {
+                        paid_in += stamps as i128 * STAMP;
+                    }
                 }
-                Step::CashIn(b, stamps) => {
+                Step::GiveNotice(b, keep) => {
                     let book = &books[b % books.len()];
-                    let enough = w.stamps_left(book) >= stamps;
                     let owner = w.society.book(book).owner;
-                    let result = w.society.try_cash_in(&owner, book, &stamps);
-                    prop_assert_eq!(result.is_ok(), enough);
-                    if enough {
-                        paid_out += stamps as i128 * STAMP;
+                    let _ = w.society.try_give_notice(&owner, book, &keep);
+                }
+                Step::CancelNotice(b) => {
+                    let book = &books[b % books.len()];
+                    let owner = w.society.book(book).owner;
+                    let _ = w.society.try_cancel_notice(&owner, book);
+                }
+                Step::Collect(b) => {
+                    let book = &books[b % books.len()];
+                    let left = w.stamps_left(book);
+                    let notice = w.society.book(book).given_notice().cloned();
+                    let over = notice.as_ref().is_some_and(|notice| notice.ends <= w.now());
+                    prop_assert_eq!(w.society.try_collect(book).is_ok(), over);
+                    if over {
+                        let back = left.saturating_sub(notice.unwrap().keep);
+                        prop_assert_eq!(w.stamps_left(book), left - back);
+                        paid_out += back as i128 * STAMP;
                     }
                 }
                 Step::Report(b, person) => {
@@ -100,9 +121,12 @@ proptest! {
             check(&w, &books, paid_out, paid_in);
         }
         for book in &books {
-            let left = w.stamps_left(book);
-            if left > 0 {
-                w.society.cash_in(&w.society.book(book).owner, book, &left);
+            // Whatever has happened, a member can always get out within one notice.
+            if w.society.book(book).given_notice().is_some_and(|notice| notice.ends <= w.now()) {
+                w.society.collect(book);
+            }
+            if w.stamps_left(book) > 0 {
+                w.leave(book);
             }
         }
         prop_assert_eq!(w.token.balance(&w.society.address), 0);

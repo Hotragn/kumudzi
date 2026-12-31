@@ -40,10 +40,10 @@ fn a_dead_members_book_passes_to_the_family() {
     let report = w.funeral(&member, 0);
     assert_eq!(w.society.book(&member).owner, report.family);
     assert_eq!(
-        w.society.try_cash_in(&member, &member, &3),
+        w.society.try_give_notice(&member, &member, &0),
         Err(Ok(Error::NotOwner))
     );
-    w.society.cash_in(&report.family, &member, &3);
+    w.leave(&member);
     // One stamp less the director's fee, plus the three stamps that were left.
     assert_eq!(w.token.balance(&report.family), 3 * STAMP);
 }
@@ -245,11 +245,11 @@ fn a_member_must_sign_for_their_own_money() {
         address: &thief,
         invoke: &MockAuthInvoke {
             contract: &w.society.address,
-            fn_name: "cash_in",
-            args: (&member, &member, 2u32).into_val(&w.env),
+            fn_name: "give_notice",
+            args: (&member, &member, 0u32).into_val(&w.env),
             sub_invokes: &[],
         },
     }]);
-    assert!(w.society.try_cash_in(&member, &member, &2).is_err());
-    assert_eq!(w.stamps_left(&member), 2);
+    assert!(w.society.try_give_notice(&member, &member, &0).is_err());
+    assert_eq!(w.society.book(&member).given_notice(), None);
 }

@@ -13,6 +13,9 @@ pub struct Rules {
     pub waiting: u64,
     /// Seconds between approval and payment, for members to object.
     pub window: u64,
+    /// Seconds between asking for money back and getting it. Until it has passed,
+    /// the stamps still give to funerals.
+    pub notice: u64,
     /// How many officers must approve a claim.
     pub approvals: u32,
     /// How many members must object to stop a claim.
@@ -48,12 +51,30 @@ pub struct Book {
     pub until: u32,
     /// When the stamps in the book now began to count.
     pub resumed: u64,
-    /// When the owner cashed in the last stamp, or zero.
+    /// When a notice to leave ended the cover of a book that is now empty, or zero.
     pub emptied: u64,
     /// When the stretch of cover before this one ended, or zero.
     pub lapsed: u64,
+    pub notice: Notice,
     /// The holder first, then the relatives they cover.
     pub people: Vec<Person>,
+}
+
+/// The owner of a book has asked for money back.
+#[contracttype]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Notice {
+    /// How many stamps stay in the book. With none, the owner is leaving, and
+    /// the book is covered only until the notice ends.
+    pub keep: u32,
+    /// Zero if no notice was given.
+    pub ends: u64,
+}
+
+impl Book {
+    pub fn given_notice(&self) -> Option<&Notice> {
+        Some(&self.notice).filter(|notice| notice.ends > 0)
+    }
 }
 
 #[contracttype]
@@ -216,4 +237,14 @@ pub enum Error {
     TooManyReports = 29,
     /// The society cannot pay itself. Name the director's and the family's own accounts.
     BadPayee = 30,
+    /// The notice must be at least as long as the time to object, and at most a year.
+    BadNotice = 31,
+    /// Nobody has asked for money back from this book.
+    NoNotice = 32,
+    /// The notice is still running.
+    NoticeRunning = 33,
+    /// The notice is over. Collect that money first.
+    NoticeOver = 34,
+    /// This book is leaving, so it takes no new stamps. The owner can cancel the notice.
+    Leaving = 35,
 }

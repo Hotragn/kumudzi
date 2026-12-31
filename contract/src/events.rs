@@ -17,7 +17,21 @@ pub struct Bought {
 }
 
 #[contractevent]
-pub struct CashedIn {
+pub struct NoticeGiven {
+    #[topic]
+    pub book: Address,
+    pub keep: u32,
+    pub ends: u64,
+}
+
+#[contractevent]
+pub struct NoticeCancelled {
+    #[topic]
+    pub book: Address,
+}
+
+#[contractevent]
+pub struct Collected {
     #[topic]
     pub book: Address,
     pub stamps: u32,

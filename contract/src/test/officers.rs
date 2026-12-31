@@ -75,8 +75,19 @@ fn refuses_societies_that_are_not_safe() {
             approvals: 3,
             ..good.clone()
         },
-        three
+        three.clone()
     ));
+    // A notice shorter than the time to object would let members leave before a
+    // payment they know about. An endless one would keep their money.
+    for notice in [good.window - 1, 366 * 24 * 3600, u64::MAX] {
+        assert!(!founds(
+            Rules {
+                notice,
+                ..good.clone()
+            },
+            three.clone()
+        ));
+    }
     assert!(!founds(good, vec![&w.env, a.clone(), b.clone(), a.clone()]));
 }
 

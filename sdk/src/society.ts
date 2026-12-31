@@ -1,10 +1,8 @@
 /** Typed access to one society contract. */
 import {
   Address,
-  BASE_FEE,
   Operation,
   Transaction,
-  TransactionBuilder,
   nativeToScVal,
   scValToNative,
   xdr,
@@ -14,8 +12,9 @@ import { hexToBytes, randomBytes } from '@noble/hashes/utils.js';
 import contract from './interface.json' with { type: 'json' };
 import { codeHash } from './code.ts';
 import { assetOf, balanceOf } from './dollars.ts';
+import { send } from './invoke.ts';
 import type { Network } from './network.ts';
-import { NotSentError, RoomyServer, UnknownOutcomeError, pause, submit, submitOrFail } from './rpc.ts';
+import { NotSentError, RoomyServer, UnknownOutcomeError, pause, submit } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
 export interface Rules {
@@ -27,6 +26,8 @@ export interface Rules {
   /** Seconds. */
   waiting: bigint;
   window: bigint;
+  /** How long money stays in the count after somebody asks for it back. */
+  notice: bigint;
   approvals: number;
   objections: number;
 }
@@ -50,6 +51,14 @@ export interface Person {
   buried: boolean;
 }
 
+/** The owner of a book has asked for money back. */
+export interface Notice {
+  /** Stamps that stay in the book. With none, the owner is leaving. */
+  keep: number;
+  /** Unix seconds, or zero if no notice was given. */
+  ends: bigint;
+}
+
 export interface Book {
   owner: string;
   /** Funerals already paid when this unbroken run of stamps began. */
@@ -59,6 +68,7 @@ export interface Book {
   resumed: bigint;
   emptied: bigint;
   lapsed: bigint;
+  notice: Notice;
   people: Person[];
 }
 
@@ -108,6 +118,8 @@ type Method = (args?: object, options?: { timeoutInSeconds: number }) => Promise
 const ATTEMPTS = 4;
 /** How long a signed transaction stays valid. */
 const TIME_LIMIT = 120;
+/** In ledgers, about ten minutes. */
+const AGREED_FOR = 100;
 const ROSTER_PAGE = 100;
 const ENTRIES_PER_REQUEST = 200;
 const spec = new Spec(contract.society);
@@ -146,29 +158,17 @@ export class Society {
     rules: Rules,
     officers: string[],
   ): Promise<Sent<Society>> {
-    const server = new RoomyServer(network.rpcUrl);
-    const tx = new TransactionBuilder(await server.getAccount(founder.address), {
-      fee: BASE_FEE,
-      networkPassphrase: network.passphrase,
-    })
-      .addOperation(
-        Operation.createCustomContract({
-          address: new Address(founder.address),
-          wasmHash: hexToBytes(network.code),
-          salt: randomBytes(32),
-          constructorArgs: spec.funcArgsToScVals('__constructor', { rules, officers }),
-        }),
-      )
-      .setTimeout(120)
-      .build();
-    const ready = await server.prepareTransaction(tx);
-    const signed = await founder.sign(ready.toXDR(), network.passphrase);
-    const result = await submitOrFail(
-      server,
-      TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction,
+    const { hash, value } = await send<string>(
+      network,
+      founder,
+      Operation.createCustomContract({
+        address: new Address(founder.payer ?? founder.address),
+        wasmHash: hexToBytes(network.code),
+        salt: randomBytes(32),
+        constructorArgs: spec.funcArgsToScVals('__constructor', { rules, officers }),
+      }),
     );
-    const id = scValToNative(result.returnValue!) as string;
-    return { hash: result.txHash, value: new Society(network, id) };
+    return { hash, value: new Society(network, value) };
   }
 
   rules = () => this.read<Rules>('rules');
@@ -210,8 +210,11 @@ export class Society {
     this.spend(member, stamps, 'join', { member: member.address, stamps, people });
   buyStamps = (payer: Signer, book: string, stamps: number) =>
     this.spend(payer, stamps, 'buy_stamps', { payer: payer.address, book, stamps });
-  cashIn = (owner: Signer, book: string, stamps: number) =>
-    this.write<Book>(owner, 'cash_in', { owner: owner.address, book, stamps });
+  giveNotice = (owner: Signer, book: string, keep: number) =>
+    this.write<Book>(owner, 'give_notice', { owner: owner.address, book, keep });
+  cancelNotice = (owner: Signer, book: string) =>
+    this.write<Book>(owner, 'cancel_notice', { owner: owner.address, book });
+  collect = (sender: Signer, book: string) => this.write<Book>(sender, 'collect', { book });
   addPerson = (owner: Signer, book: string, seal: Uint8Array) =>
     this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal });
   report = (reporter: Signer, report: Report) =>
@@ -251,6 +254,7 @@ export class Society {
       const tx = await this.call(method, args, signer);
       // Surfaces a contract error from the simulation before anything is signed.
       unwrap(tx.result);
+      if (signer.authorize) await this.agree(tx, signer);
       await tx.sign({ force: true });
       const result = await submit(new RoomyServer(this.network.rpcUrl), tx.signed as Transaction);
       if (result.status === 'SUCCESS') {
@@ -261,6 +265,19 @@ export class Society {
       if (attempt === ATTEMPTS) throw new NotSentError(`${method} failed, transaction ${result.txHash}`);
       await pause(1000 * attempt);
     }
+  }
+
+  /** Lets somebody who does not send the transaction agree to it. Then it costs more, because their account checks that. */
+  private async agree(tx: AssembledTransaction<unknown>, { address, authorize }: Signer) {
+    const { sequence } = await new RoomyServer(this.network.rpcUrl).getLatestLedger();
+    await tx.signAuthEntries({
+      address,
+      expiration: sequence + AGREED_FOR,
+      authorizeEntry: ((entry: xdr.SorobanAuthorizationEntry, _: unknown, until: number) =>
+        authorize!(entry, until, this.network.passphrase)) as never,
+    });
+    await tx.simulate();
+    unwrap(tx.result);
   }
 
   /** Storage entries as [key argument, value], 200 per request. */
@@ -294,10 +311,10 @@ export class Society {
       rpcUrl,
       server: new RoomyServer(rpcUrl),
       ...(signer && {
-        publicKey: signer.address,
+        publicKey: signer.payer ?? signer.address,
         signTransaction: async (tx: string) => ({
           signedTxXdr: await signer.sign(tx, passphrase),
-          signerAddress: signer.address,
+          signerAddress: signer.payer ?? signer.address,
         }),
       }),
     });

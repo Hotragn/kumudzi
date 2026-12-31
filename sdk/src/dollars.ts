@@ -1,17 +1,14 @@
 /** Test accounts and the practice money they hold. */
 import {
-  Account,
   Asset,
   BASE_FEE,
-  Contract,
   Keypair,
   Operation,
   Transaction,
   TransactionBuilder,
-  scValToNative,
 } from '@stellar/stellar-sdk';
-import { Api } from '@stellar/stellar-sdk/rpc';
 import { UNIT, formatAmount } from './amount.ts';
+import { look } from './invoke.ts';
 import type { Network } from './network.ts';
 import { RoomyServer, pause, submitOrFail } from './rpc.ts';
 import type { Signer } from './signer.ts';
@@ -131,17 +128,7 @@ export async function canReceive(network: Network, asset: Asset, address: string
 
 /** The classic asset behind a Stellar asset contract. */
 export async function assetOf(network: Network, token: string): Promise<Asset> {
-  const server = new RoomyServer(network.rpcUrl);
-  const tx = new TransactionBuilder(new Account(Keypair.random().publicKey(), '0'), {
-    fee: BASE_FEE,
-    networkPassphrase: network.passphrase,
-  })
-    .addOperation(new Contract(token).call('name'))
-    .setTimeout(30)
-    .build();
-  const reply = await server.simulateTransaction(tx);
-  if (!Api.isSimulationSuccess(reply)) throw new Error(`${token} is not a token`);
-  const [code, issuer] = (scValToNative(reply.result!.retval) as string).split(':');
+  const [code, issuer] = (await look<string>(network, token, 'name')).split(':');
   const asset = issuer ? new Asset(code!, issuer) : Asset.native();
   // Any contract can answer to "name". Only the asset's own contract has this address.
   if (asset.contractId(network.passphrase) !== token) throw new Error(`${token} is not a Stellar asset`);

@@ -265,8 +265,8 @@ fn check_cover(env: &Env, totals: &Totals, book: &Book, person: &Person, died: u
     if died < person.since + waiting {
         return Err(Error::StillWaiting);
     }
-    let empty = books::stamps_left(totals, book) == 0;
-    if died < book.resumed || (empty && died >= books::ended(env, book)) {
+    let ended = books::cover_ended(env, totals, book).unwrap_or(u64::MAX);
+    if died < book.resumed || died >= ended {
         return Err(Error::BookEmpty);
     }
     Ok(())

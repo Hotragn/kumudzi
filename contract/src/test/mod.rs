@@ -2,6 +2,7 @@ mod books;
 mod claims;
 mod cost;
 mod money;
+mod notice;
 mod officers;
 
 use soroban_sdk::testutils::{Address as _, Ledger, StellarAssetIssuer};
@@ -13,6 +14,7 @@ use crate::{Report, Rules, Society, SocietyClient};
 pub const STAMP: i128 = 3_0000000;
 pub const WAITING: u64 = 90 * 24 * 3600;
 pub const WINDOW: u64 = 24 * 3600;
+pub const NOTICE: u64 = 30 * 24 * 3600;
 const START: u64 = 1_800_000_000;
 
 /// A society with three officers, two approvals and two objections.
@@ -32,6 +34,7 @@ pub fn rules(env: &Env, token: &Address) -> Rules {
         stamp: STAMP,
         waiting: WAITING,
         window: WINDOW,
+        notice: NOTICE,
         approvals: 2,
         objections: 2,
     }
@@ -113,6 +116,13 @@ impl World {
         self.wait(WINDOW);
         self.society.pay(&claim);
         report
+    }
+
+    /// Leaves the society the slow way: notice first, then the money.
+    pub fn leave(&self, book: &Address) {
+        self.society.give_notice(&self.society.book(book).owner, book, &0);
+        self.wait(NOTICE);
+        self.society.collect(book);
     }
 
     pub fn stamps_left(&self, book: &Address) -> u32 {

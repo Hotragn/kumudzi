@@ -1,9 +1,9 @@
-//! Membership: opening a book, buying stamps and turning them back into money.
+//! Membership: opening a book, buying stamps and taking money out after a notice.
 use soroban_sdk::{token::TokenClient, Address, BytesN, Env, Vec};
 
-use crate::events::{Bought, CashedIn, Joined};
+use crate::events::{Bought, Collected, Joined, NoticeCancelled, NoticeGiven};
 use crate::store;
-use crate::types::{Book, Error, Key, Person, Totals};
+use crate::types::{Book, Error, Key, Notice, Person, Totals};
 
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
@@ -56,6 +56,7 @@ pub fn open(env: &Env, member: &Address, stamps: u32, seals: Vec<BytesN<32>>) ->
         resumed: env.ledger().timestamp(),
         emptied: 0,
         lapsed: 0,
+        notice: Notice::default(),
         people: Vec::new(env),
     };
     for seal in seals {
@@ -86,6 +87,13 @@ pub fn buy(env: &Env, payer: &Address, id: &Address, stamps: u32) -> Result<Book
     if stamps_left(&totals, &book) == 0 {
         resume(env, &totals, &mut book);
     }
+    if book.given_notice().is_some() {
+        if book.notice.keep == 0 {
+            return Err(Error::Leaving);
+        }
+        // New stamps are meant to stay, whoever bought them.
+        book.notice.keep += stamps;
+    }
     move_end(env, &mut totals, &mut book, stamps as i64);
     save(env, &totals, id, &book);
     Bought {
@@ -97,21 +105,62 @@ pub fn buy(env: &Env, payer: &Address, id: &Address, stamps: u32) -> Result<Book
     Ok(book)
 }
 
-pub fn cash_in(env: &Env, owner: &Address, id: &Address, stamps: u32) -> Result<Book, Error> {
+/// Asks for money back. All stamps above `keep` can be collected once the
+/// notice is over. Until then they stay in the count, so nobody who hears of a
+/// death can take a stamp out before the funeral is paid.
+pub fn give_notice(env: &Env, owner: &Address, id: &Address, keep: u32) -> Result<Book, Error> {
     let mut book = owned(env, owner, id)?;
-    let mut totals = store::totals(env);
-    if stamps == 0 {
-        return Err(Error::BadStampCount);
+    let left = stamps_left(&store::totals(env), &book);
+    if must_collect(env, &book, left) {
+        return Err(Error::NoticeOver);
     }
-    if stamps > stamps_left(&totals, &book) {
+    if keep >= left {
         return Err(Error::NotEnoughStamps);
     }
-    move_end(env, &mut totals, &mut book, -(stamps as i64));
-    if stamps_left(&totals, &book) == 0 {
-        book.emptied = env.ledger().timestamp();
+    let ends = env.ledger().timestamp() + store::rules(env).notice;
+    book.notice = Notice { keep, ends };
+    store::save(env, &Key::Book(id.clone()), &book);
+    NoticeGiven {
+        book: id.clone(),
+        keep,
+        ends,
     }
+    .publish(env);
+    Ok(book)
+}
+
+/// Possible only while the notice runs. Otherwise a member could hold a
+/// finished notice in reserve and take it back whenever nobody has died.
+pub fn cancel_notice(env: &Env, owner: &Address, id: &Address) -> Result<Book, Error> {
+    let mut book = owned(env, owner, id)?;
+    if must_collect(env, &book, stamps_left(&store::totals(env), &book)) {
+        return Err(Error::NoticeOver);
+    }
+    if book.given_notice().is_none() {
+        return Err(Error::NoNotice);
+    }
+    book.notice = Notice::default();
+    store::save(env, &Key::Book(id.clone()), &book);
+    NoticeCancelled { book: id.clone() }.publish(env);
+    Ok(book)
+}
+
+/// Pays the owner what the notice was for, less the stamps funerals used since.
+pub fn collect(env: &Env, id: &Address) -> Result<Book, Error> {
+    let mut book = store::book(env, id)?;
+    let mut totals = store::totals(env);
+    let Notice { keep, ends } = book.given_notice().cloned().ok_or(Error::NoNotice)?;
+    if env.ledger().timestamp() < ends {
+        return Err(Error::NoticeRunning);
+    }
+    book.notice = Notice::default();
+    let stamps = stamps_left(&totals, &book).saturating_sub(keep);
+    if keep == 0 && (stamps > 0 || store::turn(env, book.until).paid_at > ends) {
+        book.emptied = ends;
+    }
+    move_end(env, &mut totals, &mut book, -(stamps as i64));
     save(env, &totals, id, &book);
-    CashedIn {
+    Collected {
         book: id.clone(),
         stamps,
     }
@@ -119,7 +168,7 @@ pub fn cash_in(env: &Env, owner: &Address, id: &Address, stamps: u32) -> Result<
     let rules = store::rules(env);
     TokenClient::new(env, &rules.token).transfer(
         &env.current_contract_address(),
-        owner,
+        &book.owner,
         &(rules.stamp * stamps as i128),
     );
     Ok(book)
@@ -144,21 +193,39 @@ pub fn stamps_left(totals: &Totals, book: &Book) -> u32 {
     book.until.saturating_sub(totals.funerals)
 }
 
-/// When the stamps of an empty book stopped counting.
-pub fn ended(env: &Env, book: &Book) -> u64 {
-    if book.emptied > 0 {
-        return book.emptied;
+/// When the present stretch of cover ended, if it has: the book ran out, or a
+/// notice to leave is over.
+pub fn cover_ended(env: &Env, totals: &Totals, book: &Book) -> Option<u64> {
+    let left_at = match book.given_notice() {
+        Some(Notice { keep: 0, ends }) if *ends <= env.ledger().timestamp() => Some(*ends),
+        _ => None,
+    };
+    if stamps_left(totals, book) > 0 {
+        return left_at;
     }
-    store::turn(env, book.until).paid_at
+    let ran_out_at = match book.emptied {
+        0 => store::turn(env, book.until).paid_at,
+        emptied => emptied,
+    };
+    Some(ran_out_at.min(left_at.unwrap_or(u64::MAX)))
+}
+
+/// A notice is over and there is money to hand back.
+fn must_collect(env: &Env, book: &Book, left: u32) -> bool {
+    let now = env.ledger().timestamp();
+    book.given_notice()
+        .is_some_and(|notice| notice.ends <= now && notice.keep < left)
 }
 
 /// Starts a new stretch of cover in an empty book. The one that ended is kept,
 /// so that a death during it can still be reported.
 fn resume(env: &Env, totals: &Totals, book: &mut Book) {
     let now = env.ledger().timestamp();
+    let ended = cover_ended(env, totals, book).unwrap_or(now);
     // Someone who gave to every funeral so far does not have to wait again.
-    let gave_to_all = book.emptied == 0 && book.until == totals.funerals;
-    book.lapsed = ended(env, book);
+    let gave_to_all = book.until == totals.funerals && ended == store::turn(env, book.until).paid_at;
+    book.lapsed = ended;
+    book.notice = Notice::default();
     for i in 0..book.people.len() {
         let mut person = book.people.get_unchecked(i);
         person.earlier = Some(person.since);

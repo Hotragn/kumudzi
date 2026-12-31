@@ -3,6 +3,7 @@ export * from './amount.ts';
 export * from './code.ts';
 export * from './dollars.ts';
 export * from './network.ts';
+export * from './passkey.ts';
 export * from './people.ts';
 export * from './practice.ts';
 export * from './rpc.ts';
