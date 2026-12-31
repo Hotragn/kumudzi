@@ -1,98 +1,103 @@
-/** npm run demo: one funeral on Stellar testnet, from founding to payment. */
+/** npm run demo: the same trial as the web app, from the command line. */
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { Asset } from '@stellar/stellar-sdk';
 import {
   PRACTICE,
   Society,
   TESTNET,
-  UNIT,
-  YOUR_MOTHER,
   addressOf,
   balanceOf,
-  exchange,
   explorer,
   formatAmount,
   ledgerTime,
+  neighboursMove,
   openPractice,
   paperHash,
-  pause,
-  quote,
+  practiceActor,
+  practiceDollar,
   sealOf,
   signerOf,
-  yourMother,
+  stampsLeft,
   yourself,
   type Note,
 } from '../index.ts';
 
 const { values } = parseArgs({ options: { record: { type: 'string' } } });
 const started = Date.now();
+const seconds = () => Math.round((Date.now() - started) / 1000);
 const transactions: Note[] = [];
-const say = (note: Note) => {
-  console.log(`  ${note.text}`);
-  if (note.hash) {
-    transactions.push(note);
-    console.log(`    ${explorer('tx', note.hash)}`);
-  }
+const say = ({ text, hash }: Note) => {
+  console.log(`  ${text}${hash ? `\n    ${explorer('tx', hash)}` : ''}`);
+  if (hash) transactions.push({ text, hash });
 };
 
-console.log('Kumudzi on Stellar testnet. This takes about two minutes.\n\nOpen a practice society');
+console.log('Kumudzi on Stellar testnet. This takes about a minute.\n\nEight families start a fund');
 const practice = await openPractice(TESTNET, say);
 const society = new Society(TESTNET, practice.society);
-const actor = (id: string) => practice.actors.find((person) => person.id === id)!;
-const grace = signerOf(actor('grace'));
+const actor = (id: string) => practiceActor(practice.actors, id);
+const you = signerOf(actor('you'));
+const opened = seconds();
 
-console.log('\nGrace joins');
-const people = [yourself(), yourMother()];
-const joined = await society.join(grace, 2, people.map(sealOf));
-say({ text: 'Grace covers herself and her mother, with 2 stamps', hash: joined.hash });
+/** Lets the neighbours act until the next move is yours. */
+async function neighbours() {
+  for (;;) {
+    const totals = await society.totals();
+    const [books, claims] = await Promise.all([
+      society.roster(totals.books).then((roster) => society.books(roster)),
+      society.claims(totals.claims),
+    ]);
+    const move = neighboursMove(TESTNET, practice, { books, claims });
+    if (!move) return claims;
+    say(await move.act());
+  }
+}
 
-const chikondi = signerOf(actor('chikondi'));
-const pound = new Asset(practice.pound.code, practice.pound.issuer);
-const dollar = new Asset(practice.dollar.code, practice.dollar.issuer);
-const price = PRACTICE.stamp * 3n;
-const rate = await quote(TESTNET, pound, dollar, price);
-if (!rate) throw new Error('Nobody is changing pounds for dollars');
-say({
-  text: `Her daughter in London changes ${formatAmount(rate.cost)} pounds into ${formatAmount(price)} dollars`,
-  hash: await exchange(TESTNET, chikondi, pound, dollar, price, rate),
-});
-const gift = await society.buyStamps(chikondi, grace.address, 3);
-say({ text: 'and buys 3 stamps for Grace', hash: gift.hash });
+/** Checks that the contract turns something down, and says why it did. */
+async function refused(attempt: string, action: () => Promise<unknown>) {
+  const reason = await action().then(
+    () => undefined,
+    (error: Error) => error.message.split('\n')[0],
+  );
+  if (!reason) throw new Error(`The contract allowed this: ${attempt}`);
+  console.log(`  ${attempt}\n    Refused: ${reason}`);
+}
 
-console.log(`\n${YOUR_MOTHER.name} dies`);
-await pause(Number(PRACTICE.waiting) * 1000);
-const reported = await society.report(grace, {
-  book: grace.address,
-  person: 1,
+console.log('\nYou join them');
+const joined = await society.join(you, PRACTICE.stamps, [sealOf(yourself())]);
+say({ text: `You put in money for ${PRACTICE.stamps} funerals`, hash: joined.hash });
+
+console.log("\nRuth's mother dies");
+await neighbours();
+say({ text: 'You looked at the certificate and confirmed it', hash: (await society.approve(you, 0)).hash });
+await neighbours();
+for (const id of ['home', 'ruth']) {
+  const amount = await balanceOf(TESTNET, practiceDollar(TESTNET), addressOf(actor(id)));
+  console.log(`  ${actor(id).name.padEnd(22)} received $${formatAmount(amount)}`);
+}
+
+console.log('\nYou try to take the money');
+await refused("You ask for Daniel's money", () => society.cashIn(you, addressOf(actor('daniel')), 1));
+const fake = await society.report(you, {
+  book: you.address,
+  person: 0,
   died: await ledgerTime(TESTNET),
-  director: addressOf(actor('director')),
-  director_fee: 15n * UNIT,
-  family: addressOf(actor('family')),
-  papers: paperHash(new TextEncoder().encode('practice death certificate')),
+  director: you.address,
+  director_fee: 0n,
+  family: you.address,
+  papers: paperHash(new Uint8Array()),
 });
-const claim = reported.value;
-say({ text: 'Grace reports the death and names the funeral director', hash: reported.hash });
-for (const id of ['joseph', 'mercy']) {
-  const { hash } = await society.approve(signerOf(actor(id)), claim);
-  say({ text: `${actor(id).name} checks the papers and approves`, hash });
-}
-console.log(`  Members have ${PRACTICE.window} seconds to object`);
-await pause(Number(PRACTICE.window) * 1000 + 6000);
-const paid = await society.pay(signerOf(actor('isaac')), claim);
-say({ text: `${paid.value.members} members gave one stamp each`, hash: paid.hash });
+say({ text: 'You report your own death and ask to be paid for it', hash: fake.hash });
+await refused('You confirm it yourself', () => society.approve(you, fake.value));
+const claims = await neighbours();
+if (claims.get(fake.value)?.stage.tag !== 'Stopped') throw new Error('The false report was not stopped');
+console.log('  The false report is closed');
 
-console.log('\nResult');
-for (const id of ['director', 'family']) {
-  const amount = await balanceOf(TESTNET, dollar, addressOf(actor(id)));
-  console.log(`  ${actor(id).name.padEnd(28)} received ${formatAmount(amount)}`);
-}
-const { until } = await society.book(grace.address);
-const { funerals } = await society.totals();
-console.log(`  Grace still has ${until - funerals} stamps, worth ${formatAmount(PRACTICE.stamp * BigInt(until - funerals))}`);
-console.log(`\nSociety: ${explorer('contract', society.id)}`);
-console.log(`Recount it yourself: npm run verify -- ${society.id}`);
-console.log(`Done in ${Math.round((Date.now() - started) / 1000)} seconds.`);
+const [book, totals] = await Promise.all([society.book(you.address), society.totals()]);
+const left = PRACTICE.stamp * BigInt(stampsLeft(book, totals));
+console.log(`\nYou still have $${formatAmount(left)} in the fund. You can take it out on any day.`);
+console.log(`The fund: ${explorer('contract', society.id)}`);
+console.log(`Check its money yourself: npm run verify -- ${society.id}`);
+console.log(`Opened in ${opened} seconds, done in ${seconds()}.`);
 
 if (values.record) {
   writeFileSync(values.record, `${JSON.stringify({ society: society.id, transactions }, null, 2)}\n`);

@@ -1,134 +1,180 @@
-import { TESTNET, openPractice, type Note } from '@kumudzi/sdk';
-import { useState } from 'react';
-import { rememberPractice, useDevice } from '../device.ts';
-import { Stamp } from '../parts/Stamp.tsx';
-import { messageOf } from '../useSociety.ts';
+import { NEIGHBOURS } from '@kumudzi/sdk';
+import { Cloth } from '../cloth.tsx';
+import { useDevice } from '../device.ts';
+import { Street } from '../parts/Street.tsx';
+import { Tick } from '../parts/ui.tsx';
+import { first } from '../words.ts';
+import { EXAMPLE } from './Try.tsx';
+
+const FAMILIES = [...NEIGHBOURS.map(({ name }) => first(name)), 'You'];
+/** Recorded in deployments/thousand.json. */
+const THOUSAND = 'CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E';
 
 export function HomePage() {
-  const { practices } = useDevice();
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string>();
-  const last = Object.keys(practices).at(-1);
-
-  async function start() {
-    setOpening(true);
-    setError(undefined);
-    setNotes([]);
-    try {
-      const practice = await openPractice(TESTNET, (note) => setNotes((all) => [...all, note]));
-      rememberPractice(practice);
-      location.hash = `#/s/${practice.society}`;
-    } catch (cause) {
-      setError(messageOf(cause));
-      setOpening(false);
-    }
-  }
-
+  const { funds, practices } = useDevice();
+  // Every practice fund has the same name, so only the last one is listed.
+  const opened = Object.keys(funds).reverse();
+  const lastPractice = opened.find((id) => practices[id]);
+  const yours = opened.filter((id) => id !== THOUSAND && (!practices[id] || id === lastPractice)).slice(0, 4);
   return (
     <div className="home">
       <section className="hero">
-        <div>
-          <h1>When someone dies, nobody has to go round collecting money.</h1>
+        <div className="pitch">
+          <div className="row" aria-hidden="true">
+            {FAMILIES.map((name, place) => (
+              <Cloth key={name} place={place} />
+            ))}
+          </div>
+          <h1>Cover each other’s funerals.</h1>
           <p className="lead">
-            Kumudzi runs a burial society without a treasurer. Members prepay a few funerals in stamps. When a death is
-            confirmed, one stamp is used in every book, and the money goes straight to the funeral director and the
-            family.
+            Start a fund with your family, church or neighbours. Everyone puts in a little. When someone dies, their family is paid, and no one person holds the money.
           </p>
           <div className="buttons">
-            <button onClick={start} disabled={opening}>
-              {opening ? 'Opening the practice society' : 'Try a practice society'}
-            </button>
-            {last && !opening && (
-              <a className="button secondary" href={`#/s/${last}`}>
-                Return to your last one
-              </a>
-            )}
+            <a className="button main" href="#/try">
+              Try a practice fund
+            </a>
+            <a className="button soft" href="#/new">
+              Start a fund
+            </a>
           </div>
-          <div className="progress" role="status">
-            {opening && (
-              <>
-                <p>Real accounts on the Stellar testnet, with practice money. About 30 seconds.</p>
-                <ul>
-                  {notes.map(({ text }) => (
-                    <li key={text}>{text}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {error && <p className="problem shown">{error}</p>}
-            {!opening && !error && <p>No wallet and no sign-up. It takes about three minutes.</p>}
-          </div>
+          <p className="note">This is a test version with play money. No sign-up, and the practice takes two minutes.</p>
+          {yours.length > 0 && (
+            <nav className="funds" aria-labelledby="yours">
+              <h2 id="yours">Your funds</h2>
+              <ul>
+                {yours.map((id) => (
+                  <li key={id}>
+                    <a href={`#/f/${id}`}>
+                      {funds[id]}
+                      {practices[id] && <span className="note"> practice</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
-        <div className="sheet" aria-hidden="true">
-          <Stamp value="3.00" postmark="Funeral 1" tilt={-14} />
-          <Stamp value="3.00" postmark="Funeral 2" tilt={9} />
-          <Stamp value="3.00" />
-          <Stamp value="3.00" />
-          <Stamp value="3.00" />
-          <Stamp value="3.00" />
+        <div className="example" aria-label="An example fund">
+          <p className="sum">{EXAMPLE.saved}</p>
+          <p className="how">
+            saved by 8 families. When someone dies, each gives {EXAMPLE.gift}. That makes <b>{EXAMPLE.total}</b>.
+          </p>
+          <Street families={FAMILIES.map((name, place) => ({ key: name, place, name, amount: EXAMPLE.share }))} />
         </div>
       </section>
 
       <section className="story">
-        <h2>Neighbours already do this. The money is the weak part.</h2>
-        <div className="cases">
-          <article>
-            <h3>Dunoon, Cape Town</h3>
+        <h2>What happens when Ruth’s mother dies</h2>
+        <ol>
+          <li>
+            <div className="scene confirmers">
+              <span>
+                <Cloth place={1} />
+                <b>Daniel</b>
+                <Tick />
+              </span>
+              <span>
+                <Cloth place={7} />
+                <b>You</b>
+                <Tick />
+              </span>
+            </div>
             <p>
-              About 1,000 members of a Malawian funeral association give R50 each time one of them dies, for a
-              local burial or to send the body home. Who has paid is tracked in a PDF sent over WhatsApp. In one year the association stayed away
-              from about 15 funerals because the member was behind on payments.
+              <b>Two people confirm it.</b> Ruth sends a photo of the certificate. The group chose these people when it started, and one is never enough.
             </p>
-            <a href="https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead">
-              GroundUp, August 2020
-            </a>
-          </article>
-          <article>
-            <h3>Buccament, Saint Vincent</h3>
+          </li>
+          <li>
+            <div className="scene gifts" aria-hidden="true">
+              {FAMILIES.map((name, place) => (
+                <span key={name}>
+                  <Cloth place={place} />
+                  <i className="coin">{EXAMPLE.gift}</i>
+                </span>
+              ))}
+            </div>
             <p>
-              A friendly society with more than 1,700 members lost over EC$82,000. Its president pleaded guilty to
-              eleven counts of theft and went to prison. A 72-year-old member who had paid in since she was nine asked
-              him how she would get her money back.
+              <b>Every family gives {EXAMPLE.gift}.</b> It comes out of what they already put in, so nobody has to go from door to door for it.
             </p>
-            <a href="https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/">
-              iWitness News, August 2017
-            </a>
-          </article>
-        </div>
+          </li>
+          <li>
+            <dl className="scene split paid">
+              <div>
+                <dt>Funeral home</dt>
+                <dd>
+                  {EXAMPLE.fee} <Tick />
+                </dd>
+              </div>
+              <div>
+                <dt>Ruth</dt>
+                <dd>
+                  {EXAMPLE.left} <Tick />
+                </dd>
+              </div>
+            </dl>
+            <p>
+              <b>The money goes straight to them.</b> It can only go to the two accounts everybody saw in the request.
+            </p>
+          </li>
+        </ol>
       </section>
 
-      <section className="how">
-        <h2>What changes with stamps</h2>
-        <dl>
-          <div>
-            <dt>Your money stays yours</dt>
-            <dd>A stamp belongs to you until a funeral uses it. Turn the rest back into money on any day.</dd>
-          </div>
-          <div>
-            <dt>Officers confirm, they do not hold</dt>
-            <dd>
-              They check the papers and approve. The payment can only go to the accounts named in the claim, and members
-              can stop it.
-            </dd>
-          </div>
-          <div>
-            <dt>Nobody has to be chased</dt>
-            <dd>The money was paid in before the death. A book with no stamps is not counted, so the promise is never bigger than the money.</dd>
-          </div>
-          <div>
-            <dt>Family abroad can help</dt>
-            <dd>A daughter in London can fill her mother's book in pounds. The Stellar exchange changes the currency.</dd>
-          </div>
-        </dl>
+      <section className="why">
+        <h2>People already do this by hand</h2>
+        <p>
+          They are often called burial societies. In Dunoon, Cape Town, about 1,000 people from Malawi each give R50 when one of them dies.{' '}
+          <a href="https://groundup.org.za/article/funeral-collectives-help-malawians-repatriate-dead">Who has paid is tracked in a PDF sent over WhatsApp.</a>
+        </p>
+        <p>
+          The weak spot is the person who keeps the money. In Saint Vincent, a society of more than 1,700 members lost over EC$82,000, and{' '}
+          <a href="https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/">its president went to prison for theft.</a> Kumudzi has nobody in that chair.
+        </p>
+      </section>
+
+      <section className="questions">
+        <h2>Fair questions</h2>
+        <details>
+          <summary>If nobody holds the money, where is it?</summary>
+          <p>
+            In the fund’s own account on Stellar, a public payment network. The fund can do only a few things: take money in, give your unused money back to you, and pay for a confirmed funeral. Whoever starts the fund cannot change that later.
+          </p>
+        </details>
+        <details>
+          <summary>What if I want to leave?</summary>
+          <p>Take out what is left of your money, on any day. You do not have to ask. This also means that a family can leave between a death and the payment, and then that funeral receives less.</p>
+        </details>
+        <details>
+          <summary>What if two people lie together?</summary>
+          <p>
+            The people who confirm could do that. So everybody in the fund sees each request, and has time to say that something is wrong before any money moves. Enough objections close it, and if somebody asks again, everybody sees that too. Choose people you would trust with your house keys.
+          </p>
+        </details>
+        <details>
+          <summary>Does it work for a big group?</summary>
+          <p>
+            Yes. We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. Paying a funeral cost exactly the same network fee there as in a fund of 20.
+          </p>
+        </details>
+        <details>
+          <summary>Is this real money?</summary>
+          <p>Not yet. This is a test version with play money. The payments are real transactions on Stellar’s test network, and you can look each one up.</p>
+        </details>
+        <details>
+          <summary>How would cash get in and out?</summary>
+          <p>We have not built that step. A real group would need a local partner, such as a mobile money or cash service, that turns cash into digital dollars and back.</p>
+        </details>
+        <details>
+          <summary>What if I lose my phone?</summary>
+          <p>In this version, your account lives on your phone and is lost with it. That has to be solved before anybody trusts it with real money.</p>
+        </details>
       </section>
 
       <footer>
         <p>
-          <em>Kumudzi</em> is from a Chichewa phrase quoted in the Dunoon article, “Ayenera akagone kumudzi”: he has to go
-          and rest at home.
+          <i>Kumudzi</i> comes from Chichewa, “Ayenera akagone kumudzi”: he has to go and rest at home.
         </p>
-        <p>This is a testnet version. Do not use it with real money.</p>
+        <p>
+          Made by Hotragn as an entry for Stellar Hacks: Full Orbit. <a href="https://github.com/Hotragn/kumudzi">See how it is built</a>
+        </p>
       </footer>
     </div>
   );

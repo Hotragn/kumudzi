@@ -13,8 +13,9 @@ import { AssembledTransaction, Client, Spec } from '@stellar/stellar-sdk/contrac
 import { hexToBytes, randomBytes } from '@noble/hashes/utils.js';
 import contract from './interface.json' with { type: 'json' };
 import { codeHash } from './code.ts';
+import { assetOf, balanceOf } from './dollars.ts';
 import type { Network } from './network.ts';
-import { NotSentError, RoomyServer, pause, submit, submitOrFail } from './rpc.ts';
+import { NotSentError, RoomyServer, UnknownOutcomeError, pause, submit, submitOrFail } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
 export interface Rules {
@@ -206,9 +207,9 @@ export class Society {
   admit = (officer: Signer, members: string[]) =>
     this.write<void>(officer, 'admit', { officer: officer.address, members });
   join = (member: Signer, stamps: number, people: Uint8Array[]) =>
-    this.write<Book>(member, 'join', { member: member.address, stamps, people });
+    this.spend(member, stamps, 'join', { member: member.address, stamps, people });
   buyStamps = (payer: Signer, book: string, stamps: number) =>
-    this.write<Book>(payer, 'buy_stamps', { payer: payer.address, book, stamps });
+    this.spend(payer, stamps, 'buy_stamps', { payer: payer.address, book, stamps });
   cashIn = (owner: Signer, book: string, stamps: number) =>
     this.write<Book>(owner, 'cash_in', { owner: owner.address, book, stamps });
   addPerson = (owner: Signer, book: string, seal: Uint8Array) =>
@@ -226,6 +227,22 @@ export class Society {
   private async read<T>(method: string, args?: object): Promise<T> {
     const tx = await this.call(method, args);
     return unwrap<T>(tx.result);
+  }
+
+  /**
+   * The token numbers its errors from 1, like the society does. A payer without
+   * enough money would be told about something else, so the balance is checked.
+   */
+  private async spend(payer: Signer, stamps: number, method: string, args: object): Promise<Sent<Book>> {
+    try {
+      return await this.write<Book>(payer, method, args);
+    } catch (error) {
+      if (error instanceof UnknownOutcomeError) throw error;
+      const { token, stamp } = await this.rules();
+      const held = await balanceOf(this.network, await assetOf(this.network, token), payer.address);
+      if (held < stamp * BigInt(stamps)) throw new Error('This account does not have enough money for that.');
+      throw error;
+    }
   }
 
   private async write<T>(signer: Signer, method: string, args?: object): Promise<Sent<T>> {
@@ -297,7 +314,3 @@ function unwrap<T>(result: unknown): T {
 /** How many more funerals a book's stamps reach. */
 export const stampsLeft = (book: Pick<Book, 'until'>, totals: Pick<Totals, 'funerals'>) =>
   Math.max(0, book.until - totals.funerals);
-
-/** How many funerals a book has given to in its current run. */
-export const stampsUsed = (book: Pick<Book, 'from' | 'until'>, totals: Pick<Totals, 'funerals'>) =>
-  Math.min(book.until, totals.funerals) - book.from;

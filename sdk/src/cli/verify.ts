@@ -14,7 +14,7 @@ const given = process.argv.slice(2);
 let failed = 0;
 for (const society of given.length ? given : recorded) {
   console.log(`\n${explorer('contract', society)}`);
-  for (const { claim, ok, detail } of await verifySociety(TESTNET, society, code)) {
+  for (const { claim, ok, detail } of (await verifySociety(TESTNET, society, code)).checks) {
     console.log(`${ok ? 'pass' : 'FAIL'}  ${claim} (${detail})`);
     if (!ok) failed++;
   }

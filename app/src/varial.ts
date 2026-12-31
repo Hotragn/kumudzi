@@ -1,8 +1,8 @@
 import * as varial from '@stellar/varial-sdk';
-import type { Identity } from './device.ts';
+import type { Account } from './device.ts';
 
-/** Asks the Varial extension, which used to be called Freighter, for an account. */
-export async function connectVarial(): Promise<Identity> {
+/** Asks the Varial wallet, which used to be called Freighter, for an account. */
+export async function connectVarial(): Promise<Account> {
   const { isConnected } = await varial.isConnected();
   if (!isConnected) throw new Error('Varial is not installed in this browser');
   const { address, error } = await varial.requestAccess();

@@ -10,4 +10,7 @@ code=$(stellar contract upload --wasm wasm/kumudzi.wasm --source "$key" --networ
 # Without this the network archives the code after a week, and the next person to
 # use a society pays to restore it.
 stellar contract extend --wasm-hash "$code" --ledgers-to-extend 3000000 --source "$key" --network testnet
-printf '{ "code": "%s" }\n' "$code" | tee deployments/testnet.json
+# The practice money in the same file stays as it is.
+node -e 'const fs = require("fs"), file = "deployments/testnet.json";
+fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), code: process.argv[1] }, null, 2) + "\n")' "$code"
+cat deployments/testnet.json

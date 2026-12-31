@@ -1,8 +1,8 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SorobanDataBuilder, Transaction } from '@stellar/stellar-sdk';
 import { Api, Server } from '@stellar/stellar-sdk/rpc';
-
 import type { Network } from './network.ts';
+
 /** Room for 50 more addresses of 44 bytes in a page of the roster. */
 const EXTRA_WRITE_BYTES = 2_200;
 const EXTRA_INSTRUCTIONS = 1.2;
@@ -11,10 +11,13 @@ const EXTRA_FEE = 200_000n;
 
 const SERVER_BUSY = -32004;
 /** In milliseconds. Without it, a laptop that wakes up waits forever on a dead connection. */
-const REPLY_LIMIT = 20_000;
+const REPLY_LIMIT = 10_000;
 
 const isPassing = (error: unknown) =>
-  (error as { code?: number } | null)?.code === SERVER_BUSY || /timeout|timed out|fetch failed|network error/i.test(String(error));
+  (error as { code?: number } | null)?.code === SERVER_BUSY ||
+  // What a reply that was cut off half way turns into.
+  error instanceof TypeError ||
+  /timeout|timed out|fetch failed|network error/i.test(String(error));
 
 /** Asks again after a passing problem. Only for questions that change nothing. */
 async function patiently<T>(ask: () => Promise<T>): Promise<T> {

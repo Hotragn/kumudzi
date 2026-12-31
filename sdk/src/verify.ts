@@ -2,6 +2,7 @@
  * Recounts a society from the ledger, book by book. It uses nothing that an
  * officer says and sends no transactions.
  */
+import type { Asset } from '@stellar/stellar-sdk';
 import { formatAmount } from './amount.ts';
 import { codeHash } from './code.ts';
 import { assetOf, balanceOf } from './dollars.ts';
@@ -14,9 +15,27 @@ export interface Check {
   detail: string;
 }
 
+export interface Recount {
+  checks: Check[];
+  held: bigint;
+  /** Every unused gift, and every payment that has not arrived yet. */
+  owed: bigint;
+  asset: Asset;
+}
+
 /** `code` is the expected Wasm hash, in hex. */
-export async function verifySociety(network: Network, id: string, code: string): Promise<Check[]> {
+export async function verifySociety(network: Network, id: string, code: string): Promise<Recount> {
   const society = new Society(network, id);
+  for (;;) {
+    const before = await society.totals();
+    const recount = await addUp(network, society, code);
+    // If money moved in the meantime, the figures come from two different moments.
+    if (Object.values(before).join() === Object.values(await society.totals()).join()) return recount;
+  }
+}
+
+async function addUp(network: Network, society: Society, code: string): Promise<Recount> {
+  const { id } = society;
   const [running, rules, totals] = await Promise.all([codeHash(network, id), society.rules(), society.totals()]);
   const [roster, claims, asset] = await Promise.all([
     society.roster(totals.books),
@@ -43,40 +62,41 @@ export async function verifySociety(network: Network, id: string, code: string):
   const waiting = payouts
     .flatMap(({ director, family }) => [director, family])
     .reduce((sum, due) => sum + (due.sent ? 0n : due.amount), 0n);
-  const owed = rules.stamp * BigInt(stamps);
+  const owed = rules.stamp * BigInt(stamps) + waiting;
 
-  return [
-    { claim: 'The society runs the code in this repository', ok: running === code, detail: running },
+  const checks = [
     {
-      claim: 'Every book on the roster can be read',
+      claim: "Every family's share can be read",
       ok: books.size === totals.books,
-      detail: `${books.size} of ${totals.books}`,
+      detail: `${books.size} of ${totals.books} families`,
     },
     {
-      claim: 'The stamps in the books match the society total',
+      claim: 'The shares add up to the total the fund reports',
       ok: BigInt(stamps) === totals.stamps && active === totals.active,
-      detail: `${stamps} stamps in ${active} live books`,
+      detail: `${active} families still have money in the fund`,
     },
     {
-      claim: 'The society holds the money for every unused stamp',
+      claim: 'The fund really holds that money',
       // Anyone can send money to a contract, so it may hold more than it owes.
-      ok: held >= owed + waiting && waiting === totals.unsent,
-      detail: `holds ${formatAmount(held)}, owes ${formatAmount(owed + waiting)}`,
+      ok: held >= owed && waiting === totals.unsent,
+      detail: `holds ${formatAmount(held)}, owes ${formatAmount(owed)}`,
     },
     {
-      claim: 'Every funeral is on record once',
+      claim: 'Every funeral was paid once',
       ok: payouts.length === totals.funerals && buried,
       detail: `${totals.funerals} paid`,
     },
     {
-      claim: 'Every funeral had enough approvals and was not stopped',
+      claim: 'Every payment was confirmed by enough people',
       ok: approved,
-      detail: `${rules.approvals} approvals needed`,
+      detail: `${rules.approvals} people have to confirm`,
     },
     {
-      claim: 'Every funeral paid out one stamp per live book',
+      claim: 'Every payment was one equal gift per family',
       ok: inFull,
       detail: payouts.map(({ members }) => `${members} x ${formatAmount(rules.stamp)}`).join(', ') || 'none yet',
     },
+    { claim: 'The fund runs the published Kumudzi code', ok: running === code, detail: running },
   ];
+  return { checks, held, owed, asset };
 }

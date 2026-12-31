@@ -8,10 +8,11 @@
   "scripts": {
     "start": "npm run dev --workspace app",
     "build": "npm run typecheck && npm run build --workspace app",
+    "mint": "tsx sdk/src/cli/mint.ts",
     "demo": "tsx sdk/src/cli/demo.ts",
     "thousand": "tsx sdk/src/cli/thousand.ts",
     "verify": "tsx sdk/src/cli/verify.ts",
-    "test": "npm run typecheck && npm test --workspace sdk",
+    "test": "npm run typecheck && npm test --workspaces",
     "typecheck": "tsc -p sdk && tsc -p app"
   },
   "devDependencies": {

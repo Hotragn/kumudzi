@@ -1,130 +1,219 @@
 /**
- * A practice society on testnet. The people are invented. The contract, the
- * accounts and the payments are real testnet ones, and the command line demo
- * and the web app both use this file.
+ * A practice fund on testnet: a street of eight families, one of which is you.
+ * The people are invented. The contract, the accounts and the payments are real
+ * testnet ones, and each neighbour acts from an account of their own.
  */
 import { Keypair } from '@stellar/stellar-sdk';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { UNIT } from './amount.ts';
-import { fund, openPracticeBank, type PracticeMoney } from './dollars.ts';
+import { fund, openAccounts, practiceDollar } from './dollars.ts';
 import type { Network } from './network.ts';
-import { newPerson, sealOf, type PersonDetails } from './people.ts';
+import { newPerson, paperHash, sealOf, type PersonDetails } from './people.ts';
+import { ledgerTime } from './rpc.ts';
 import { keySigner, type Signer } from './signer.ts';
-import { Society, type Rules } from './society.ts';
+import { Society, type Book, type Claim } from './society.ts';
 
 export interface Actor {
   id: string;
   name: string;
-  role: 'you' | 'officer' | 'member' | 'relative' | 'director' | 'family';
   secret: string;
 }
 
-/** Everything needed to continue a practice society later. Holds testnet keys only. */
+/** Everything needed to continue a practice fund later. Holds testnet keys only. */
 export interface Practice {
   society: string;
   actors: Actor[];
-  /** Names behind the seals, by book address. */
-  people: Record<string, PersonDetails[]>;
-  dollar: { code: string; issuer: string };
-  pound: { code: string; issuer: string };
+  /** Names behind the seals. */
+  people: PersonDetails[];
 }
 
 export interface Note {
   text: string;
   hash?: string;
+  /** The neighbour who just joined. */
+  joined?: string;
 }
 
 export const PRACTICE = {
-  name: 'Riverside Funeral Society',
-  stamp: 3n * UNIT,
-  waiting: 15n,
-  window: 20n,
+  name: 'Acacia Road',
+  /** What each family gives to one funeral. */
+  stamp: 25n * UNIT,
+  /** Funerals each family has paid for in advance. */
+  stamps: 4,
   approvals: 2,
   objections: 2,
-  neighbourStamps: 4,
+  /** What the funeral home asks for. The family gets the rest. */
+  fee: 150n * UNIT,
 };
 
-const YOU = { id: 'grace', name: 'Grace Banda', born: '1979-04-12' };
-export const YOUR_MOTHER = { name: 'Agnes Banda', born: '1948-09-30' };
-
-const NEIGHBOURS = [
-  { id: 'joseph', name: 'Joseph Phiri', born: '1968-02-03', role: 'officer' },
-  { id: 'mercy', name: 'Mercy Chirwa', born: '1975-11-21', role: 'officer' },
-  { id: 'peter', name: 'Peter Mwale', born: '1982-06-17', role: 'officer' },
-  { id: 'esnath', name: 'Esnath Gondwe', born: '1990-01-09', role: 'member' },
-  { id: 'daniel', name: 'Daniel Moyo', born: '1986-08-25', role: 'member' },
-  { id: 'ruth', name: 'Ruth Kamanga', born: '1971-03-14', role: 'member' },
-  { id: 'isaac', name: 'Isaac Tembo', born: '1994-12-02', role: 'member' },
+export const NEIGHBOURS = [
+  { id: 'ruth', name: 'Ruth Kamanga', born: '1971-03-14' },
+  { id: 'daniel', name: 'Daniel Moyo', born: '1986-08-25' },
+  { id: 'esnath', name: 'Esnath Gondwe', born: '1990-01-09' },
+  { id: 'joseph', name: 'Joseph Phiri', born: '1968-02-03' },
+  { id: 'mercy', name: 'Mercy Chirwa', born: '1975-11-21' },
+  // Works in London, and pays in pounds.
+  { id: 'isaac', name: 'Isaac Tembo', born: '1994-12-02' },
+  { id: 'peter', name: 'Peter Mwale', born: '1982-06-17' },
 ] as const;
 
-const OUTSIDERS = [
-  { id: 'chikondi', name: 'Chikondi Banda, in London', role: 'relative' },
-  { id: 'director', name: 'Lakeview Funeral Directors', role: 'director' },
-  { id: 'family', name: 'The Banda family', role: 'family' },
-] as const;
+const RUTHS_MOTHER = { name: 'Grace Kamanga', born: '1949-05-02' };
+const FUNERAL_HOME = { id: 'home', name: 'Lakeview Funeral Home' };
 
-/** Creates the accounts, founds the society and lets seven neighbours join. */
+/** The words on the practice certificate. Its fingerprint goes on the ledger, as a real one would. */
+export const CERTIFICATE = {
+  title: 'Certificate of death',
+  name: RUTHS_MOTHER.name,
+  born: RUTHS_MOTHER.born,
+  place: 'Practice District Hospital',
+  number: 'PRACTICE-0417',
+};
+export const certificateFile = () => utf8ToBytes(JSON.stringify(CERTIFICATE));
+
+/**
+ * Creates the accounts, starts the fund and lets seven neighbours pay in.
+ * The accounts and the contract are independent, so they are made side by side.
+ */
 export async function openPractice(network: Network, say: (note: Note) => void): Promise<Practice> {
-  const actors: Actor[] = [
-    { id: YOU.id, name: YOU.name, role: 'you' as const },
-    ...NEIGHBOURS.map(({ id, name, role }) => ({ id, name, role })),
-    ...OUTSIDERS,
-  ].map((actor) => ({ ...actor, secret: Keypair.random().secret() }));
-
-  say({ text: 'Asking the testnet faucet for an account' });
-  const bank = Keypair.random();
-  await fund(network, bank.publicKey());
-  const money = await openPracticeBank(
-    network,
-    bank,
-    actors.map(({ role, secret }) => ({
-      key: Keypair.fromSecret(secret),
-      dollars: role === 'director' || role === 'family' || role === 'relative' ? 0n : 60n * UNIT,
-      ...(role === 'relative' && { pounds: 100n * UNIT }),
-    })),
+  const actors: Actor[] = [{ id: 'you', name: 'You' }, ...NEIGHBOURS.map(({ id, name }) => ({ id, name })), FUNERAL_HOME].map(
+    (actor) => ({ ...actor, secret: Keypair.random().secret() }),
   );
-  say({ text: 'Opened eleven accounts with practice money', hash: money.hash });
+  const families = actors.filter(({ id }) => id !== FUNERAL_HOME.id);
+  const price = PRACTICE.stamp * BigInt(PRACTICE.stamps);
 
-  const officers = actors.filter(({ role }) => role === 'officer').map(addressOf);
-  const rules: Rules = {
-    name: PRACTICE.name,
-    token: money.token,
-    stamp: PRACTICE.stamp,
-    waiting: PRACTICE.waiting,
-    window: PRACTICE.window,
-    approvals: PRACTICE.approvals,
-    objections: PRACTICE.objections,
-  };
-  const founded = await Society.found(network, keySigner(bank), rules, officers);
-  const society = founded.value;
-  say({ text: `Founded ${PRACTICE.name} with three officers`, hash: founded.hash });
+  const [bank, founder] = [Keypair.random(), Keypair.random()];
+  const accounts = fund(network, bank.publicKey())
+    .then(() =>
+      openAccounts(
+        network,
+        bank,
+        actors.map(({ id, secret }) => ({
+          key: Keypair.fromSecret(secret),
+          dollars: id === 'home' ? 0n : id === 'you' ? 5n * price : price,
+          ...(id === 'isaac' && { pounds: (price * 3n) / 4n }),
+        })),
+      ),
+    )
+    .then((hash) => say({ text: 'Opened nine accounts with practice money', hash }));
+  const founding = fund(network, founder.publicKey()).then(async () => {
+    const founded = await Society.found(
+      network,
+      keySigner(founder),
+      {
+        name: PRACTICE.name,
+        token: practiceDollar(network).contractId(network.passphrase),
+        stamp: PRACTICE.stamp,
+        // A real fund gives people time. Here a visitor would only sit and wait.
+        waiting: 0n,
+        window: 0n,
+        approvals: PRACTICE.approvals,
+        objections: PRACTICE.objections,
+      },
+      families.map(addressOf),
+    );
+    say({ text: `Started the ${PRACTICE.name} fund`, hash: founded.hash });
+    return founded.value;
+  });
+  const [society] = await Promise.all([founding, accounts]);
 
-  const joiners = actors.filter(({ role }) => role === 'member' || role === 'you');
-  for (const officer of actors.filter(({ role }) => role === 'officer').slice(0, PRACTICE.approvals)) {
-    const { hash } = await society.admit(signerOf(officer), joiners.map(addressOf));
-    say({ text: `${officer.name} admitted the new members`, hash });
-  }
-
-  const people: Practice['people'] = {};
+  const people: PersonDetails[] = [];
   await Promise.all(
     NEIGHBOURS.map(async ({ id, name, born }) => {
-      const signer = signerOf(actors.find((actor) => actor.id === id)!);
-      const self = newPerson(name, born);
-      people[signer.address] = [self];
-      const { hash } = await society.join(signer, PRACTICE.neighbourStamps, [sealOf(self)]);
-      say({ text: `${name} joined with ${PRACTICE.neighbourStamps} stamps`, hash });
+      const covered = [newPerson(name, born)];
+      if (id === 'ruth') covered.push(newPerson(RUTHS_MOTHER.name, RUTHS_MOTHER.born));
+      people.push(...covered);
+      const { hash } = await society.join(signerOf(practiceActor(actors, id)), PRACTICE.stamps, covered.map(sealOf));
+      say({ text: `${name} put in money for ${PRACTICE.stamps} funerals`, hash, joined: id });
     }),
   );
-  const { dollar, pound } = money;
-  return { society: society.id, actors, people, dollar: plainAsset(dollar), pound: plainAsset(pound) };
+  return { society: society.id, actors, people };
 }
 
+export const practiceActor = (actors: Actor[], id: string): Actor => actors.find((actor) => actor.id === id)!;
 export const signerOf = (actor: Actor): Signer => keySigner(Keypair.fromSecret(actor.secret));
 export const addressOf = (actor: Actor): string => Keypair.fromSecret(actor.secret).publicKey();
 
-/** Grace's own details, for the form she would fill in. */
-export const yourself = () => newPerson(YOU.name, YOU.born);
-export const yourMother = () => newPerson(YOUR_MOTHER.name, YOUR_MOTHER.born);
-
-function plainAsset(asset: PracticeMoney['dollar']) {
-  return { code: asset.getCode(), issuer: asset.getIssuer()! };
+/** The part of a fund that the neighbours react to. */
+export interface Scene {
+  books: Map<string, Book>;
+  claims: Map<number, Claim>;
 }
+
+export interface Move {
+  /** The same for as long as the same thing is left to do. */
+  key: string;
+  act(): Promise<Note>;
+}
+
+/**
+ * What the neighbours would do next, or nothing. It only depends on the ledger,
+ * so a trial that was interrupted continues from wherever it stopped.
+ */
+export function neighboursMove(network: Network, practice: Practice, { books, claims }: Scene): Move | undefined {
+  const society = new Society(network, practice.society);
+  const who = (id: string) => practiceActor(practice.actors, id);
+  const [you, ruth] = [addressOf(who('you')), addressOf(who('ruth'))];
+  if (!books.has(you)) return;
+
+  const all = [...claims];
+  if (!all.some(([, { report }]) => report.book === ruth)) {
+    return {
+      key: 'report',
+      async act() {
+        const { hash } = await society.report(signerOf(who('ruth')), {
+          book: ruth,
+          person: 1,
+          died: await ledgerTime(network),
+          director: addressOf(who('home')),
+          director_fee: PRACTICE.fee,
+          family: ruth,
+          papers: paperHash(certificateFile()),
+        });
+        return { text: 'Ruth Kamanga reported that her mother died', hash };
+      },
+    };
+  }
+  for (const [id, claim] of all) {
+    const doubted = claim.report.book === you;
+    if (!doubted && claim.report.book !== ruth) continue;
+    // Two open tabs can report the same death twice. Only one of them is ever paid.
+    if (books.get(claim.report.book)?.people?.[claim.report.person]?.buried) continue;
+    if (claim.stage.tag === 'Approved') {
+      return {
+        key: `pay ${id}`,
+        async act() {
+          const { hash } = await society.pay(signerOf(who('mercy')), id);
+          return { text: 'The money was sent', hash };
+        },
+      };
+    }
+    if (claim.stage.tag !== 'Reported') continue;
+    if (doubted) {
+      const doubter = ['esnath', 'daniel'].map(who).find((actor) => !claim.objections.includes(addressOf(actor)));
+      if (!doubter) continue;
+      return {
+        key: `object ${id} ${doubter.id}`,
+        async act() {
+          const { hash } = await society.object(signerOf(doubter), addressOf(doubter), id);
+          return { text: `${doubter.name} said this is not true`, hash };
+        },
+      };
+    }
+    // The second answer is yours. If you say no, somebody else looks at it too.
+    const confirming = claim.approvals.length === 0 ? who('daniel') : claim.objections.includes(you) ? who('esnath') : undefined;
+    if (confirming) {
+      return {
+        key: `approve ${id} ${confirming.id}`,
+        async act() {
+          const { hash } = await society.approve(signerOf(confirming), id);
+          return { text: `${confirming.name} confirmed it`, hash };
+        },
+      };
+    }
+  }
+  return undefined;
+}
+
+/** Your own details in the practice fund. */
+export const yourself = () => newPerson('You', '1988-01-01');
+

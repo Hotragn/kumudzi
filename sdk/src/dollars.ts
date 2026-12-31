@@ -1,4 +1,4 @@
-/** Test accounts, a practice currency, and paying in whatever currency you hold. */
+/** Test accounts and the practice money they hold. */
 import {
   Account,
   Asset,
@@ -11,140 +11,94 @@ import {
   scValToNative,
 } from '@stellar/stellar-sdk';
 import { Api } from '@stellar/stellar-sdk/rpc';
-import { formatAmount, parseAmount } from './amount.ts';
+import { UNIT, formatAmount } from './amount.ts';
 import type { Network } from './network.ts';
 import { RoomyServer, pause, submitOrFail } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
 const plain = (value: bigint) => formatAmount(value, 7).replaceAll(',', '');
 
+/** In milliseconds. The faucet answers when the account is on the ledger, which takes a few seconds. */
+const FAUCET_LIMIT = 20_000;
+
 /** Asks the testnet faucet for lumens. */
 export async function fund(network: Network, address: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
-    const reply = await fetch(`${network.friendbot}?addr=${address}`).catch(() => null);
+    const reply = await fetch(`${network.friendbot}?addr=${address}`, { signal: AbortSignal.timeout(FAUCET_LIMIT) }).catch(() => null);
     // 400 means the account already exists.
     if (reply?.ok || reply?.status === 400) return;
-    if (attempt === 5) throw new Error('The testnet faucet is not answering. Try again in a minute.');
+    if (attempt === 5) throw new Error('The test network is not answering. Try again in a minute.');
     await pause(attempt * 1000);
   }
 }
 
-export interface PracticeMoney {
-  dollar: Asset;
-  pound: Asset;
-  /** The dollar's contract address. */
-  token: string;
-  hash: string;
-}
+/** The money practice funds use. Its issuer has no key any more, see cli/mint.ts. */
+export const practiceDollar = ({ issuer }: Network) => new Asset('USDpractice', issuer);
+export const practicePound = ({ issuer }: Network) => new Asset('GBPpractice', issuer);
 
-export interface Holder {
+export interface Opening {
   key: Keypair;
+  /** What the account should hold in dollars. */
   dollars: bigint;
+  /** Pays for those dollars in pounds, up to this many. */
   pounds?: bigint;
 }
 
 /**
- * Creates accounts that hold practice dollars and pounds, and an offer on the
- * Stellar order book to change pounds into dollars.
+ * Opens accounts that hold practice dollars, all in one transaction. The bank
+ * pays with test lumens. An account with pounds changes them into dollars on
+ * the Stellar order book by itself.
  */
-export async function openPracticeBank(
-  network: Network,
-  bank: Keypair,
-  holders: Holder[],
-): Promise<PracticeMoney> {
+export async function openAccounts(network: Network, bank: Keypair, openings: Opening[]): Promise<string> {
   const server = new RoomyServer(network.rpcUrl);
-  const dollar = new Asset('USDpractice', bank.publicKey());
-  const pound = new Asset('GBPpractice', bank.publicKey());
-  const builder = await transaction(network, server, bank.publicKey());
-  for (const { key, dollars, pounds } of holders) {
+  const [lumens, dollar, pound] = [Asset.native(), practiceDollar(network), practicePound(network)];
+  const builder = await startTransaction(network, bank.publicKey());
+  for (const { key, dollars, pounds } of openings) {
     const destination = key.publicKey();
     builder
       .addOperation(Operation.createAccount({ destination, startingBalance: '20' }))
       .addOperation(Operation.changeTrust({ asset: dollar, source: destination }));
-    if (dollars > 0n) {
-      builder.addOperation(Operation.payment({ asset: dollar, destination, amount: plain(dollars) }));
-    }
+    if (dollars === 0n) continue;
     if (pounds) {
       builder
         .addOperation(Operation.changeTrust({ asset: pound, source: destination }))
-        .addOperation(Operation.payment({ asset: pound, destination, amount: plain(pounds) }));
+        .addOperation(change(lumens, SPEND, destination, pound, pounds))
+        .addOperation(change(pound, pounds, destination, dollar, dollars, destination));
+    } else {
+      builder.addOperation(change(lumens, SPEND, destination, dollar, dollars));
     }
   }
-  builder.addOperation(
-    Operation.manageSellOffer({ selling: dollar, buying: pound, amount: '10000', price: '0.75' }),
-  );
   const tx = builder.build();
-  tx.sign(bank, ...holders.map(({ key }) => key));
-  const { txHash } = await submitOrFail(server, tx);
-
-  const contract = (await transaction(network, server, bank.publicKey()))
-    .addOperation(Operation.createStellarAssetContract({ asset: dollar }))
-    .build();
-  const ready = await server.prepareTransaction(contract);
-  ready.sign(bank);
-  await submitOrFail(server, ready);
-  return { dollar, pound, token: dollar.contractId(network.passphrase), hash: txHash };
+  tx.sign(bank, ...openings.map(({ key }) => key));
+  return (await submitOrFail(server, tx)).txHash;
 }
 
-export interface Quote {
-  /** What the sender gives up. */
-  cost: bigint;
-  path: Asset[];
-}
-
-interface PathRecord {
-  source_amount: string;
-  path: { asset_type: string; asset_code?: string; asset_issuer?: string }[];
-}
-
-/** The cheapest way to receive `amount` of one asset by paying in another, or null. */
-export async function quote(network: Network, from: Asset, to: Asset, amount: bigint): Promise<Quote | null> {
-  const query = new URLSearchParams({
-    source_assets: from.isNative() ? 'native' : `${from.getCode()}:${from.getIssuer()}`,
-    destination_amount: plain(amount),
-    destination_asset_type: to.getAssetType(),
-  });
-  if (!to.isNative()) {
-    query.set('destination_asset_code', to.getCode());
-    query.set('destination_asset_issuer', to.getIssuer()!);
-  }
-  const reply = await fetch(`${network.horizonUrl}/paths/strict-receive?${query}`);
-  if (!reply.ok) throw new Error('Could not get an exchange rate');
-  const { _embedded } = (await reply.json()) as { _embedded: { records: PathRecord[] } };
-  const quotes = _embedded.records.map(({ source_amount, path }) => ({
-    cost: parseAmount(source_amount),
-    path: path.map((hop) =>
-      hop.asset_type === 'native' ? Asset.native() : new Asset(hop.asset_code!, hop.asset_issuer!),
-    ),
-  }));
-  return quotes.sort((a, b) => (a.cost < b.cost ? -1 : 1))[0] ?? null;
-}
-
-/** Buys exactly `amount` of `to` on the Stellar exchange, paying up to 1% over the quote. */
-export async function exchange(
-  network: Network,
-  signer: Signer,
-  from: Asset,
-  to: Asset,
-  amount: bigint,
-  { cost, path }: Quote,
-): Promise<string> {
+/** Lets an account of the visitor's own hold and spend `dollars`. The faucet gives it lumens first. An account that is already open stays as it is. */
+export async function openAccount(network: Network, signer: Signer, dollars: bigint): Promise<string> {
+  await fund(network, signer.address);
   const server = new RoomyServer(network.rpcUrl);
-  const tx = (await transaction(network, server, signer.address))
-    .addOperation(
-      Operation.pathPaymentStrictReceive({
-        sendAsset: from,
-        sendMax: plain((cost * 101n) / 100n),
-        destination: signer.address,
-        destAsset: to,
-        destAmount: plain(amount),
-        path,
-      }),
-    )
+  const dollar = practiceDollar(network);
+  const tx = (await startTransaction(network, signer.address))
+    .addOperation(Operation.changeTrust({ asset: dollar }))
+    .addOperation(change(Asset.native(), SPEND, signer.address, dollar, dollars))
     .build();
   const signed = await signer.sign(tx.toXDR(), network.passphrase);
-  const result = await submitOrFail(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
-  return result.txHash;
+  return (await submitOrFail(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction)).txHash;
+}
+
+/** The most lumens one opening may cost. A practice dollar costs 0.01. */
+const SPEND = 100n * UNIT;
+
+function change(from: Asset, most: bigint, destination: string, to: Asset, amount: bigint, source?: string) {
+  return Operation.pathPaymentStrictReceive({
+    sendAsset: from,
+    sendMax: plain(most),
+    destination,
+    destAsset: to,
+    destAmount: plain(amount),
+    path: [],
+    source,
+  });
 }
 
 /** What an account or contract holds of an asset, which may be nothing. */
@@ -159,6 +113,18 @@ export async function balanceOf(network: Network, asset: Asset, address: string)
   } catch (error) {
     // An account without a trustline cannot hold the asset, so it holds none.
     if (/^Error: Trustline for .* not found/.test(String(error))) return 0n;
+    throw error;
+  }
+}
+
+/** Whether this account exists and is ready to be paid in this asset. */
+export async function canReceive(network: Network, asset: Asset, address: string): Promise<boolean> {
+  try {
+    if (asset.isNative()) await new RoomyServer(network.rpcUrl).getAccountEntry(address);
+    else await new RoomyServer(network.rpcUrl).getAssetBalance(address, asset, network.passphrase);
+    return true;
+  } catch (error) {
+    if (/not found/i.test(String(error))) return false;
     throw error;
   }
 }
@@ -182,20 +148,10 @@ export async function assetOf(network: Network, token: string): Promise<Asset> {
   return asset;
 }
 
-async function transaction(network: Network, server: RoomyServer, source: string) {
-  return new TransactionBuilder(await server.getAccount(source), {
+/** A classic transaction with a fee that wins in a busy ledger. */
+export async function startTransaction(network: Network, source: string) {
+  return new TransactionBuilder(await new RoomyServer(network.rpcUrl).getAccount(source), {
     fee: String(Number(BASE_FEE) * 100),
     networkPassphrase: network.passphrase,
   }).setTimeout(120);
-}
-
-/** Adds a trustline, which an account needs before it can hold an issued asset. */
-export async function allowAsset(network: Network, signer: Signer, asset: Asset): Promise<string> {
-  const server = new RoomyServer(network.rpcUrl);
-  const tx = (await transaction(network, server, signer.address))
-    .addOperation(Operation.changeTrust({ asset }))
-    .build();
-  const signed = await signer.sign(tx.toXDR(), network.passphrase);
-  const result = await submitOrFail(server, TransactionBuilder.fromXDR(signed, network.passphrase) as Transaction);
-  return result.txHash;
 }
