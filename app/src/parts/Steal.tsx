@@ -74,8 +74,10 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
 
   async function takeYourOwn() {
     await society.giveNotice(me!.signer, you, 0);
-    onTried({ own: await turnedDown(/notice is still running/i, () => society.collect(me!.signer, you)) });
+    const own = await turnedDown(/notice is still running/i, () => society.collect(me!.signer, you));
+    // First, so that the last screen already knows that the money is on its way.
     await refresh();
+    onTried({ own });
   }
 
   if (done) {
@@ -94,7 +96,7 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
           <li>
             <Cross /> Saying that Daniel died: you cannot confirm a request that pays you, and Daniel said that he is alive.
           </li>
-          {tried.own && (
+          {(tried.own || mine?.asked) && (
             <li>
               <Cross /> Leaving before the next funeral: your own money comes back, but not at once.
             </li>

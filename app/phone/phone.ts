@@ -45,7 +45,7 @@ export class Phone {
     const context = await browser.newContext({ ...PHONE, viewport: { width, height: 664 }, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     // The test network closes a ledger every five seconds, and is slower on some days.
-    page.setDefaultTimeout(90_000);
+    page.setDefaultTimeout(150_000);
     if (!passkeys) return new Phone(name, url, page);
     const session = await context.newCDPSession(page);
     await session.send('WebAuthn.enable');
@@ -69,7 +69,8 @@ export class Phone {
 
   async press(name: string | RegExp) {
     const exact = typeof name === 'string';
-    await this.page.getByRole('button', { name, exact }).or(this.page.getByRole('link', { name, exact })).first().click();
+    // A sheet comes last in the page and lies over the rest.
+    await this.page.getByRole('button', { name, exact }).or(this.page.getByRole('link', { name, exact })).last().click();
   }
 
   /** Picks an answer, or opens a question. The radio button lies over its own words, so the words cannot be pressed politely. */

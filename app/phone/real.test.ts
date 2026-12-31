@@ -56,7 +56,7 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
       await phone.press('Put your money in');
       await phone.write('Born', born);
       await phone.press(/^Put in \$40/);
-      await phone.sees('Your money');
+      await phone.sees(/^Your money$/);
     }),
   );
 
@@ -75,7 +75,7 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
   await zione.press('Put your money in');
   await zione.write('Born', '1988-11-02');
   await zione.press(/^Put in \$40/);
-  await zione.sees('Your money');
+  await zione.sees(/^Your money$/);
 
   // Thoko's mother dies. Zione hears it, and asks for all of her money back.
   await thoko.open(invitation);
@@ -104,7 +104,7 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
   await second.open(invitation);
   await second.press('Join this fund');
   await second.press('I already have an account');
-  await second.sees('Your money');
+  await second.sees(/^Your money$/);
 
   // After the time to object, all four gave, Zione too.
   await second.press('Send the money');

@@ -156,9 +156,9 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
         ].filter((_, i) => i === 1 || shares.home > 0n || report.director !== report.family)}
       />
       <p className="note">
-        {!practice && !involved && 'Compare the account endings with the family. Names only come from links. '}
+        {!practice && !involved && 'Compare the account endings with the family. Names are only what somebody typed in. '}
         {count(shares.members, 'family gives', 'families give')} {show(rules.stamp)} each. The money cannot go to anybody else.
-        {['asking', 'waiting', 'ready'].includes(state) && ' Once it is confirmed, nobody can take money out until it is paid.'}
+        {['asking', 'waiting', 'ready'].includes(state) && ' Once it is confirmed, nobody can take their money out before there was time to send it.'}
       </p>
 
       <ul className="answers">

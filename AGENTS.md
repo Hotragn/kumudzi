@@ -5,8 +5,12 @@
 - Storage keys must not depend on a counter that several members change at once, or their transactions fail on a stale footprint. `Roster`, `Claim` and `Turn` depend on slow counters, and the client signs again after a failed transaction.
 - Never retry a transaction whose outcome is unknown. Only a transaction that the network reports as failed is safe to send again.
 - Every `Error` variant has a doc comment. The JS client shows it to people as the error message, so write it for a member of a society.
-- Never put a person's name on the ledger. Only seals from `sdk/src/people.ts` go into a book.
+- Never put a readable name on the ledger. A book holds seals from `sdk/src/people.ts` and names encrypted by `sdk/src/names.ts`. The fund's key only travels in the part of a link after the `#`.
+- A passkey account cannot send transactions. `Signer.payer` sends and pays, `Signer.authorize` agrees. Go through `Society` or `invoke`, which handle both kinds of account.
+- Phones only ask for a passkey right after a tap, so call `createPasskey` before anything that waits.
+- `accounts/fixtures/` holds OpenZeppelin's compiled contracts as they are on testnet, for the tests. Do not rebuild them.
 - The contract and the SDK say society, book, stamp, officer and claim. The app never shows those words: people see a fund, their money, the people who confirm, and a request. `app/src/words.ts` translates the contract's messages, so add new ones there.
 - What a request or a share means for a person is decided in `app/src/rules.ts`, and names from links are cleaned in `app/src/links.ts`. Both have tests, so keep the page and the network out of them.
 - `neighboursMove` in `sdk/src/practice.ts` decides what the practice neighbours do from the ledger alone, so that an interrupted trial continues. Keep it free of memory.
+- `npm run test:phone` plays the practice fund and a real fund on testnet. Set `PICTURES` to a folder to keep every screen.
 - Look at every screen in Safari's engine too, at 320 and 390 pixels wide. Text for people has no em dashes.

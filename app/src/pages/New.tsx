@@ -115,7 +115,6 @@ function Who() {
           <Action submit kind={missing > 0 ? 'soft' : 'main'} act={next} doing="Getting you ready">
             Continue
           </Action>
-          {!mine && note}
         </>
       }
     >
@@ -147,6 +146,7 @@ function Who() {
           </Action>
         </div>
       )}
+      {!mine && note}
     </Screen>
   );
 }
