@@ -6,4 +6,7 @@
 - Never retry a transaction whose outcome is unknown. Only a transaction that the network reports as failed is safe to send again.
 - Every `Error` variant has a doc comment. The JS client shows it to people as the error message, so write it for a member of a society.
 - Never put a person's name on the ledger. Only seals from `sdk/src/people.ts` go into a book.
-- Text for people uses plain words: stamp, book, funeral, officer. It has no em dashes.
+- The contract and the SDK say society, book, stamp, officer and claim. The app never shows those words: people see a fund, their money, the people who confirm, and a request. `app/src/words.ts` translates the contract's messages, so add new ones there.
+- What a request or a share means for a person is decided in `app/src/rules.ts`, and names from links are cleaned in `app/src/links.ts`. Both have tests, so keep the page and the network out of them.
+- `neighboursMove` in `sdk/src/practice.ts` decides what the practice neighbours do from the ledger alone, so that an interrupted trial continues. Keep it free of memory.
+- Look at every screen in Safari's engine too, at 320 and 390 pixels wide. Text for people has no em dashes.
