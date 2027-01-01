@@ -93,6 +93,7 @@ fn only_people_two_officers_admitted_can_join() {
     let own = w.society.try_admit(&stranger, &vec![&w.env, stranger.clone()]);
     assert_eq!(own, Err(Ok(Error::NotOfficer)));
 
+    assert_eq!(w.society.admissions_needed(&stranger), 2);
     // One officer is not enough, however often they try.
     for _ in 0..2 {
         w.society.admit(&w.officers[0], &vec![&w.env, stranger.clone()]);
@@ -134,6 +135,8 @@ fn refuses_books_that_make_no_sense() {
         join(&other, 1, &vec![&w.env, w.seal(1), w.seal(1)]),
         Error::AlreadyCovered
     );
+    // The largest number that is allowed.
+    assert_eq!(w.society.join(&other, &1_000, &one, &w.names()).until, 1_000);
 }
 
 #[test]
@@ -191,6 +194,20 @@ fn filling_an_empty_book_does_not_erase_the_cover_before() {
 }
 
 #[test]
+fn a_death_while_waiting_does_not_count_after_the_book_was_filled_again() {
+    let w = World::new();
+    let old = w.member(3);
+    w.wait(WAITING);
+    let new = w.member(1);
+    let early = w.death(&new, 1);
+    w.funeral(&old, 1);
+    // That was the only stamp, so this fills an empty book.
+    w.society.buy_stamps(&new, &new, &2);
+    let refused = w.society.try_report(&new, &early);
+    assert_eq!(refused, Err(Ok(Error::StillWaiting)));
+}
+
+#[test]
 fn a_gap_never_becomes_cover_however_often_the_book_is_filled() {
     let w = World::new();
     let (short, long) = (w.member(1), w.member(9));
@@ -229,6 +246,8 @@ fn keeps_encrypted_names_but_not_a_whole_file() {
     let more = Bytes::from_array(&w.env, &[8; 200]);
     w.society.add_person(&member, &member, &w.seal(3), &more);
     assert_eq!(w.society.book(&member).names, more);
+    let longest = Bytes::from_array(&w.env, &[8; 3_000]);
+    w.society.add_person(&member, &member, &w.seal(5), &longest);
     let file = Bytes::from_array(&w.env, &[8; 3_001]);
     let refused = w.society.try_add_person(&member, &member, &w.seal(4), &file);
     assert_eq!(refused, Err(Ok(Error::NamesTooLong)));

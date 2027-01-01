@@ -371,3 +371,26 @@ proptest! {
         prop_assert!(w.society.pay(&claim).members >= covered);
     }
 }
+
+#[test]
+fn a_leaving_member_can_object_until_the_notice_ends() {
+    let w = World::new();
+    let (member, leaving) = (w.member(2), w.member(2));
+    w.wait(WAITING);
+    w.society.give_notice(&leaving, &leaving, &0);
+    let claim = w.society.report(&w.officers[0], &w.death(&member, 1));
+    w.society.object(&leaving, &leaving, &claim);
+    assert_eq!(w.society.claim(&claim).objections.len(), 1);
+}
+
+#[test]
+fn asks_again_when_funerals_used_all_that_was_coming_back() {
+    let w = World::new();
+    let member = w.member(3);
+    w.wait(WAITING);
+    w.society.give_notice(&member, &member, &2);
+    w.funeral(&member, 1);
+    w.wait(NOTICE);
+    // Two stamps are left and two stay, so there is nothing to collect first.
+    assert_eq!(w.society.give_notice(&member, &member, &1).notice.keep, 1);
+}

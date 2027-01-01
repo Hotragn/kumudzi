@@ -101,6 +101,23 @@ fn refuses_reports_that_break_the_rules() {
 }
 
 #[test]
+fn a_family_can_ask_for_all_of_the_money() {
+    let w = World::new();
+    let member = w.member(2);
+    w.wait(WAITING);
+    let report = Report {
+        director_fee: 0,
+        ..w.death(&member, 1)
+    };
+    let claim = w.society.report(&member, &report);
+    w.approve(claim);
+    w.wait(WINDOW);
+    w.society.pay(&claim);
+    assert_eq!(w.token.balance(&report.director), 0);
+    assert_eq!(w.token.balance(&report.family), STAMP);
+}
+
+#[test]
 fn payment_waits_for_approvals_and_the_window() {
     let w = World::new();
     let member = w.member(2);
