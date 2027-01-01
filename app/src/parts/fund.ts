@@ -82,6 +82,8 @@ export function useFundParts() {
     /** How many members have to say that something is wrong to stop a request. */
     toStop: objectionsNeeded(rules, totals),
     confirms: !!address && fund.officers.includes(address),
+    /** Somebody's details, if this device was told. */
+    nameOfSeal: (seal: Uint8Array) => findPerson(people, seal),
     /** Who a request is about, if this device was told. */
     whoDied: ({ report }: Claim) => {
       const seal = books.get(report.book)?.people[report.person]?.seal;

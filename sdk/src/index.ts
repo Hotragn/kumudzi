@@ -7,6 +7,7 @@ export * from './network.ts';
 export * from './passkey.ts';
 export * from './people.ts';
 export * from './practice.ts';
+export * from './relative.ts';
 export * from './rpc.ts';
 export * from './signer.ts';
 export * from './society.ts';

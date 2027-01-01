@@ -1,6 +1,6 @@
 /** Letting people in, and who this phone acts as. */
 import { useEffect, useState } from 'react';
-import { PRACTICE, addressOf, explorer, formatAmount, practiceActor } from '@kumudzi/sdk';
+import { PRACTICE, TESTNET, addressOf, explorer, formatAmount, practiceActor, practiceDollar } from '@kumudzi/sdk';
 import { acceptNames, accountsFor, findAccount, findPerson, prepare, useDevice, type Account } from '../device.ts';
 import { canUsePasskeys } from '../passkey.ts';
 import { linkTo } from '../links.ts';
@@ -63,10 +63,11 @@ export function AskSheet({ needed, onMe, onClose }: { needed?: number; onMe(me: 
 
 /** One of the people who confirm was sent a link by somebody who wants to join. */
 export function LetInSheet({ address, name, onClose }: { address: string; name: string; onClose(): void }) {
-  const { society, me, confirms, rules } = useFundParts();
+  const { society, me, confirms, rules, books } = useFundParts();
   /** How many people still have to let them in, once you have. */
   const [missing, setMissing] = useState<number>();
   const done = missing !== undefined;
+  const joined = books.has(address);
 
   async function letIn() {
     await society.admit(me!.signer, [address]);
@@ -75,8 +76,10 @@ export function LetInSheet({ address, name, onClose }: { address: string; name: 
   }
 
   return (
-    <Sheet title={done ? `You let ${first(name)} in` : `Let ${name} in?`} onClose={onClose}>
-      {done ? (
+    <Sheet title={joined ? `${first(name)} is already in the fund` : done ? `You let ${first(name)} in` : `Let ${name} in?`} onClose={onClose}>
+      {joined ? (
+        <p>There is nothing left to do here.</p>
+      ) : done ? (
         <p>
           {missing ? `${capital(spell(missing))} more of the people who confirm ${missing === 1 ? 'has' : 'have'} to do the same. Then ${first(name)} can put money in.` : `${first(name)} can put money in now.`}
         </p>
@@ -102,6 +105,11 @@ export function ReplaceSheet({ chosen, onClose }: { chosen?: { old: string; addr
   const others = officers.filter((officer) => officer !== me?.signer.address);
   const [old, setOld] = useState(others[0] ?? '');
   const [agreed, setAgreed] = useState(false);
+  const taken = chosen && officers.includes(chosen.address) ? chosen : undefined;
+  // Two of them have agreed by now, each after seeing this name.
+  useEffect(() => {
+    if (taken && taken.name !== 'Somebody') acceptNames({ [taken.address]: taken.name });
+  }, [taken?.address]);
 
   if (!confirms) {
     return (
@@ -133,13 +141,13 @@ export function ReplaceSheet({ chosen, onClose }: { chosen?: { old: string; addr
   }
   if (done || !officers.includes(chosen.old)) {
     return (
-      <Sheet title={done ? `${first(name)} confirms deaths now` : 'This was already changed'} onClose={onClose} foot={<Done onClose={onClose} />}>
-        <p>{done ? `${list(officers.map(firstOf))} can confirm a death. It takes ${spell(rules.approvals)}.` : 'The person this link would replace is not one of the people who confirm any more.'}</p>
+      <Sheet title={done ? chosen.address === me?.signer.address ? 'You confirm deaths now' : `${first(name)} confirms deaths now` : 'This was already changed'} onClose={onClose} foot={<Done onClose={onClose} />}>
+        <p>{done ? `${capital(list(officers.map((officer) => (officer === me?.signer.address ? 'you' : officer === address ? first(name) : firstOf(officer)))))} can confirm a death. It takes ${spell(rules.approvals)}.` : 'The person this link would replace is not one of the people who confirm any more.'}</p>
       </Sheet>
     );
   }
   return (
-    <Sheet title={agreed ? 'You agreed' : `${name} instead of ${nameOf(chosen.old)}?`} onClose={onClose}>
+    <Sheet title={agreed ? 'You agreed' : `${name} instead of ${nameOf(chosen.old) === 'You' ? 'you' : nameOf(chosen.old)}?`} onClose={onClose}>
       {agreed ? (
         <>
           <p>One more of you has to agree. Send them this same link.</p>
@@ -158,6 +166,18 @@ export function ReplaceSheet({ chosen, onClose }: { chosen?: { old: string; addr
         </>
       )}
     </Sheet>
+  );
+}
+
+/** Lets somebody who is not in the fund pay for a family that is. */
+export function AbroadButton({ member }: { member: Member }) {
+  const { id, me, rules, asset } = useFundParts();
+  if (!asset.equals(practiceDollar(TESTNET))) return null;
+  const name = member.yours ? (me?.name ?? 'Somebody') : member.name;
+  return (
+    <Share link={linkTo('f', id, 'for', member.id, name)} text={`Will you help keep ${first(name)}’s family covered in ${rules.name}?`} kind="soft">
+      Ask a relative abroad to pay
+    </Share>
   );
 }
 
@@ -194,6 +214,7 @@ export function PersonSheet({ member, onAdd, onCover, onReport, onClose }: { mem
           {member.yours ? 'Put more in' : `Put money in for ${first(member.name)}`}
         </button>
       )}
+      {!member.asked?.leaving && <AbroadButton member={member} />}
       {onCover && (
         <button type="button" className="plain" onClick={onCover}>
           Cover someone else in your family

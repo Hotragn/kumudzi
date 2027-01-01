@@ -7,12 +7,12 @@ import { Activity, useActivity } from '../parts/Activity.tsx';
 import { CheckSheet } from '../parts/Check.tsx';
 import { AddSheet, CoverSheet, JoinSheet, Returning, TakeOutSheet } from '../parts/Money.tsx';
 import { NextStep, type Open } from '../parts/NextStep.tsx';
-import { AccountSheet, AskSheet, InviteButton, LetInSheet, PersonSheet, ReplaceSheet } from '../parts/People.tsx';
+import { AbroadButton, AccountSheet, AskSheet, InviteButton, LetInSheet, PersonSheet, ReplaceSheet } from '../parts/People.tsx';
 import { ReportSheet } from '../parts/Report.tsx';
 import { PaidSheet, RequestSheet, useAbout } from '../parts/Request.tsx';
 import { StealSheet, isFalse, type Attempts } from '../parts/Steal.tsx';
 import { Crowd, STREET_LIMIT, Street, type Family } from '../parts/Street.tsx';
-import { FundContext, useFundParts, type Fund } from '../parts/fund.ts';
+import { FundContext, useFundParts, type Fund, type Member } from '../parts/fund.ts';
 import { coveredFrom, stateOf, type RequestState } from '../rules.ts';
 import { useFund, useNow } from '../useFund.ts';
 import { useNames } from '../useNames.ts';
@@ -21,11 +21,13 @@ import { Ahead, Filling } from './Try.tsx';
 
 /** What a link asks one of the people who confirm to agree to. */
 interface Asks {
+  /** The funeral home has just sent its account. */
+  payee?: boolean;
   asking?: { address: string; name: string };
   replacing?: { old: string; address: string; name: string };
 }
 
-export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
+export function FundPage({ id, asking, replacing, payee }: { id: string } & Asks) {
   const { society, snapshot, error, refresh } = useFund(id);
   const device = useDevice();
   const opening = useOpening();
@@ -65,7 +67,7 @@ export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
   const fund: Fund = { ...snapshot, id, society, me, practice, now, refresh };
   return (
     <FundContext value={fund}>
-      <Screen key={asking?.address ?? replacing?.address} onMe={setChosen} asking={asking} replacing={replacing} offline={error} />
+      <Screen key={asking?.address ?? replacing?.address} onMe={setChosen} asking={asking} replacing={replacing} payee={payee} offline={error} />
     </FundContext>
   );
 }
@@ -89,10 +91,10 @@ function Opening({ name = 'Opening the fund' }: { name?: string }) {
 /** How long the coins take to leave the families before the result is shown. */
 const COINS_MS = 1700;
 
-function Screen({ onMe, asking, replacing, offline }: { onMe(me: Account): void; offline?: string } & Asks) {
+function Screen({ onMe, asking, replacing, payee, offline }: { onMe(me: Account): void; offline?: string } & Asks) {
   const fund = useFundParts();
   const { id, society, me, practice, members, mine, totals, claims, rules, worth, show, officers } = fund;
-  const [open, setOpen] = useState<Open | undefined>(asking ? { sheet: 'let-in', ...asking } : replacing && { sheet: 'replace' });
+  const [open, setOpen] = useState<Open | undefined>(asking ? { sheet: 'let-in', ...asking } : replacing ? { sheet: 'replace' } : payee && mine ? { sheet: 'report', member: mine.id } : undefined);
   // A trial that ended with the false request being closed does not ask for it again.
   const [tried, setTried] = useState<Attempts>(() =>
     [...claims.values()].some((claim) => isFalse(claim, practice) && claim.stage.tag === 'Stopped') ? { daniel: 'You tried this before.', claim: 'You tried this before.' } : {},
@@ -213,6 +215,7 @@ function Screen({ onMe, asking, replacing, offline }: { onMe(me: Account): void;
               )}
             </div>
             {mine.asked && <Returning from={mine} />}
+            {!mine.asked?.leaving && (!practice || totals.funerals > 0) && <AbroadButton member={mine} />}
             {!practice && (
               <button type="button" className="plain" onClick={() => setOpen({ sheet: 'report', member: mine.id })}>
                 Someone in my family has died
@@ -220,6 +223,7 @@ function Screen({ onMe, asking, replacing, offline }: { onMe(me: Account): void;
             )}
           </section>
         )}
+        <RunningLow members={members} onOpen={(member) => setOpen({ sheet: 'person', member })} />
         {!practice && !mine && needed === 0 && going.length > 0 && (
           <button type="button" className="soft" onClick={() => setOpen({ sheet: 'join' })}>
             Put your own money in
@@ -309,6 +313,32 @@ function Screen({ onMe, asking, replacing, offline }: { onMe(me: Account): void;
       {open?.sheet === 'cover' && member && <CoverSheet family={member} onClose={close} />}
       {open?.sheet === 'add' && member && <AddSheet to={member} onClose={close} />}
     </div>
+  );
+}
+
+const LOW_SHOWN = 5;
+
+/** Families whose money is almost used up. The others can speak to them, or pay for them, before they lose their cover. */
+function RunningLow({ members, onOpen }: { members: Member[]; onOpen(member: string): void }) {
+  const { mine, totals } = useFundParts();
+  // Before the first funeral nobody has used any.
+  const low = totals.funerals > 0 ? members.filter(({ left, yours, asked }) => left <= 1 && !yours && !asked) : [];
+  if (!mine || !low.length) return null;
+  return (
+    <section>
+      <h2>Running low</h2>
+      <ul className="helped">
+        {low.slice(0, LOW_SHOWN).map(({ id, name, left }) => (
+          <li key={id}>
+            <button type="button" onClick={() => onOpen(id)}>
+              <span>{name}</span>
+              <span className="note">{left ? 'enough for 1 funeral' : 'not covered'}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {low.length > LOW_SHOWN && <p className="note">And {count(low.length - LOW_SHOWN, 'more family', 'more families')}.</p>}
+    </section>
   );
 }
 

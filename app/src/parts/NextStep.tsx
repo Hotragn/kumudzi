@@ -178,7 +178,7 @@ function PracticeRequest({ id, open }: { id: number; open(next: Open): void }) {
 
 function RealStep({ needed, open }: Step) {
   const fund = useFundParts();
-  const { mine, me, books, claims, confirms, worth, members, rules, officers, now } = fund;
+  const { mine, me, books, claims, confirms, worth, members, rules, totals, officers, now } = fund;
   const address = me?.signer.address;
   const going = [...claims].filter(([, claim]) => ['asking', 'waiting', 'ready'].includes(stateOf(claim, fund)));
   const [forYou] =
@@ -244,6 +244,13 @@ function RealStep({ needed, open }: Step) {
   if (mine.asked && mine.asked.ready <= now) {
     return <Bar title={`Your ${worth(mine.asked.back)} is ready`}>You asked for it back. Collect it under “Your money”.</Bar>;
   }
+  if (mine.left === 1 && !mine.asked && totals.funerals > 0) {
+    return (
+      <Bar title="Your money lasts for one more funeral" action={<Go onClick={() => open({ sheet: 'add', member: mine.id })}>Put more in</Go>}>
+        After that your family is not covered. A relative abroad can also pay for you.
+      </Bar>
+    );
+  }
   if (members.length === 1) {
     return (
       <Bar title="Now bring the others in" action={<InviteButton kind="main" />}>
@@ -258,9 +265,9 @@ function RequestBar({ id, forYou, open }: { id: number; forYou?: boolean; open(n
   const fund = useFundParts();
   const { claims, rules, toStop, firstOf, me, now } = fund;
   const claim = claims.get(id)!;
-  const { died } = useAbout(claim);
+  const { died, person, family } = useAbout(claim);
   const state = stateOf(claim, fund);
-  const title = `${died} has died.`;
+  const title = state === 'asking' ? 'A death was reported' : `${died} has died.`;
   const look = (label: string) => <Go onClick={() => open({ sheet: 'request', claim: id })}>{label}</Go>;
 
   if (state === 'ready') {
@@ -281,6 +288,7 @@ function RequestBar({ id, forYou, open }: { id: number; forYou?: boolean; open(n
   const missing = rules.approvals - claim.approvals.length;
   return (
     <Bar title={title} action={look(forYou ? 'Look at the request' : 'See the request')}>
+      It is about {person ? person.name : `somebody in ${family}`}.{' '}
       {claim.approvals.length > 0 && `${list(claim.approvals.map(firstOf))} confirmed it. `}
       {claim.objections.length > 0 && `${list(claim.objections.map(firstOf))} said something is wrong. `}
       {forYou && missing === 1 ? 'One more person has to, and you can.' : `${capital(spell(missing))} more ${missing === 1 ? 'person has' : 'people have'} to confirm it.`}

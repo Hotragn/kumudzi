@@ -1,7 +1,7 @@
 /**
  * Four people start a fund of their own, each on their own phone with a
  * passkey. One loses the phone, and another asks for money back at the wrong
- * moment. Runs on Stellar testnet and takes about five minutes, because the
+ * moment. A funeral home is paid, and a cousin abroad pays in. Runs on Stellar testnet and takes about five minutes, because the
  * fund really waits.
  */
 import assert from 'node:assert/strict';
@@ -77,13 +77,23 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
   await zione.press(/^Put in \$40/);
   await zione.sees(/^Your money$/);
 
-  // Thoko's mother dies. Zione hears it, and asks for all of her money back.
+  // Thoko's mother dies. The funeral home says where it can be paid.
+  const home = await site.phone('funeral-home', { passkeys });
   await thoko.open(invitation);
   await thoko.press('Someone in my family has died');
+  await thoko.choose('Pay a funeral home directly');
+  await home.open(await thoko.shares('Ask the funeral home'));
+  await home.sees('Chilomoni Church can pay you directly');
+  await home.write('Name of your funeral home', 'Lakeview Funeral Home');
+  await home.press('Continue');
+  await thoko.open(await home.shares('Send the family your account'));
+  await thoko.sees('sent you its account');
+  await thoko.write('What they are owed', '25');
   await thoko.page.getByLabel('Who has died').selectOption({ label: 'Agnes Banda' });
   await thoko.page.getByLabel(/^Photo or file/).setInputFiles({ name: 'certificate.txt', mimeType: 'text/plain', buffer: Buffer.from('An example certificate') });
   await thoko.press('Tell the fund');
-  await thoko.sees('Agnes Banda has died');
+  await thoko.sees('The fund has your request');
+  // Zione hears it, and asks for all of her money back.
   await zione.press('Take out');
   await zione.press('Ask for $40 back');
   await zione.sees('$40 is coming back to you');
@@ -111,13 +121,24 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
   await second.press('Send the money');
   await second.sees('Your family has the money');
   await second.sees('$10 from each of 4 families');
+  await second.sees('$25');
+  await second.press('Done');
 
   // What Zione did not use comes back once nobody can be cheated by it.
   await zione.sees('Thoko’s family has the money');
   await zione.press('Done');
   await zione.press('Collect $30');
   await zione.sees('$0');
+
+  // Thoko's cousin lives in London. They pay in pounds from a link, and have no account.
+  const cousin = await site.phone('cousin');
+  await cousin.open(await second.shares('Ask a relative abroad to pay'));
+  await cousin.sees('Keep Thoko’s family covered');
+  await cousin.press('Send £30');
+  await cousin.sees('Thoko’s family is covered for 7 funerals');
+  await second.sees('$70');
+
   // Everything above can be looked up on the ledger.
   console.log(`The fund: https://stellar.expert/explorer/testnet/contract/${new URL(invitation).hash.split('/')[2]}`);
-  for (const phone of [thoko, second, mayamiko, chikondi, zione]) assert.deepEqual(phone.errors, [], phone.name);
+  for (const phone of [thoko, second, mayamiko, chikondi, zione, home, cousin]) assert.deepEqual(phone.errors, [], phone.name);
 });

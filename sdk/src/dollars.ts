@@ -84,9 +84,9 @@ export async function openAccount(network: Network, signer: Signer, dollars: big
 }
 
 /** The most lumens one opening may cost. A practice dollar costs 0.01. */
-const SPEND = 100n * UNIT;
+export const SPEND = 100n * UNIT;
 
-function change(from: Asset, most: bigint, destination: string, to: Asset, amount: bigint, source?: string) {
+export function change(from: Asset, most: bigint, destination: string, to: Asset, amount: bigint, source?: string) {
   return Operation.pathPaymentStrictReceive({
     sendAsset: from,
     sendMax: plain(most),

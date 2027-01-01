@@ -2,8 +2,8 @@
 import { CERTIFICATE, certificateFile, explorer, paperHash, type Claim } from '@kumudzi/sdk';
 import { useState, type CSSProperties } from 'react';
 import { Cloth } from '../cloth.tsx';
-import { isInvolved, stateOf } from '../rules.ts';
-import { calendarDay, count, day, first, list, possessive, span, spell } from '../words.ts';
+import { dayOfDeath, isInvolved, isSamePerson, stateOf } from '../rules.ts';
+import { calendarDay, count, first, list, possessive, span, spell } from '../words.ts';
 import { useFundParts } from './fund.ts';
 import { Action, Cross, Done, Field, Share, Sheet, Tick } from './ui.tsx';
 
@@ -42,6 +42,20 @@ function useCanDoubt(claim: Claim) {
   return (state === 'asking' || state === 'waiting') && !!mine && !!waited && mine.left > 0 && !(mine.asked?.leaving && mine.asked.ends <= now) && !claim.objections.includes(mine.id);
 }
 
+/** Who else in the fund has this name and birth date, as far as this device can read. The contract cannot know. */
+function useTwin({ report }: Claim): 'paid' | 'covered' | undefined {
+  const { books, whoDied, nameOfSeal } = useFundParts();
+  const person = whoDied({ report } as Claim);
+  if (!person) return undefined;
+  const twins = [...books].flatMap(([id, { people }]) =>
+    people.filter((_, i) => id !== report.book || i !== report.person).filter(({ seal }) => {
+      const other = nameOfSeal(seal);
+      return other && isSamePerson(other, person);
+    }),
+  );
+  return twins.some(({ buried }) => buried) ? 'paid' : twins.length ? 'covered' : undefined;
+}
+
 export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
   const fund = useFundParts();
   const { claims, books, society, me, mine, confirms, refresh, firstOf, nameOf, show, rules, practice, now, invitation, toStop } = fund;
@@ -52,6 +66,8 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
   const { report, approvals, objections } = claim;
   const { person, family, died } = useAbout(claim);
   const shares = useShares(claim);
+  const twin = useTwin(claim);
+  const [compared, setCompared] = useState(false);
   const state = stateOf(claim, fund);
   const address = me?.signer.address;
   const involved = !!address && isInvolved(address, claim, books);
@@ -106,11 +122,12 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
 
   return (
     <Sheet
-      title={canConfirm ? 'Can you confirm this?' : aboutYou ? 'Somebody says that you have died' : `${died} has died`}
+      title={canConfirm ? 'Can you confirm this?' : aboutYou ? 'Somebody says that you have died' : practice || state === 'waiting' || state === 'ready' ? `${died} has died` : state === 'asking' ? (involved ? 'The fund has your request' : 'A death was reported') : state === 'refused' ? 'This request was closed' : 'This funeral was already paid'}
       onClose={onClose}
       foot={
         (canConfirm || canDoubt || canStop || (state === 'ready' && me)) && (
           <>
+            {canConfirm && !practice && !compared && <p className="note">You have not compared the certificate yet.</p>}
             {canConfirm && (
               <Action key="approve" act={() => send(() => society.approve(me!.signer, id))} doing="Confirming">
                 Yes, I confirm it
@@ -145,7 +162,13 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
           <Certificate />
         </>
       ) : (
-        <Papers claim={claim} name={person?.name} born={person?.born} yours={involved} />
+        <Papers claim={claim} name={person?.name} born={person?.born} yours={involved} onMatch={setCompared} />
+      )}
+
+      {twin && !practice && (
+        <p className="problem">
+          {twin === 'paid' ? 'The fund has already paid for somebody with this name and birth date. Ask the family before you answer.' : 'Somebody with this name and birth date is covered a second time in this fund. The fund should pay only once.'}
+        </p>
       )}
 
       <Split
@@ -177,14 +200,17 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
       {canConfirm && !canDoubt && !answering && (
         <p className="note">If something is wrong, do not confirm it, and tell the others. Only families with money in the fund can object.</p>
       )}
+      {!practice && mine?.left === 0 && !involved && !canConfirm && (state === 'asking' || state === 'waiting') && (
+        <p className="note">You have no money in the fund now, so you cannot object. If something is wrong, tell the others.</p>
+      )}
       {involved && state === 'asking' && (
         <>
           <p className="note">
             It takes {spell(rules.approvals)} people to confirm this. You cannot confirm a request that pays you or your family.
           </p>
           {!aboutYou && (
-            <Share link={invitation} text="Please confirm this for the fund">
-              Send it to the people who confirm
+            <Share link={invitation} text={`${died} has died. Please look at the request in ${rules.name}.`}>
+              Tell the group
             </Share>
           )}
         </>
@@ -194,7 +220,15 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
           {list(approvals.map(firstOf))} confirmed it. Members have {span(Number(claim.stage.values[0] + rules.window) - now)} left to say that something is wrong. Then the money can go.
         </p>
       )}
-      {state === 'refused' && <p className="note">Too many members said that something is wrong, so nothing was paid. If it was a mistake, the family can ask again, and everybody can object again.</p>}
+      {!practice && !involved && mine && (state === 'asking' || state === 'waiting') && (
+        <>
+          <p className="note">Phones do not ring by themselves. Make sure that everybody has seen this.</p>
+          <Share link={invitation} text={`A death was reported in ${rules.name}. Please look at it, and say so if something is wrong.`} kind="soft">
+            Tell the group
+          </Share>
+        </>
+      )}
+      {state === 'refused' && <p className="note">{objections.includes(report.book) ? `${firstOf(report.book)} said that it is not true` : 'Enough members said that something is wrong'}, so nothing was paid. If it was a mistake, the family can ask again, and everybody can object again.</p>}
     </Sheet>
   );
 }
@@ -251,19 +285,21 @@ function Certificate() {
 }
 
 /** Who died and when. Everybody but the family can compare their copy of the certificate. */
-function Papers({ claim, name, born, yours }: { claim: Claim; name?: string; born?: string; yours: boolean }) {
+function Papers({ claim, name, born, yours, onMatch }: { claim: Claim; name?: string; born?: string; yours: boolean; onMatch(match: boolean): void }) {
   const [match, setMatch] = useState<boolean>();
 
   async function compare(file?: File) {
-    setMatch(file && same(paperHash(new Uint8Array(await file.arrayBuffer())), claim.report.papers));
+    const match = file && same(paperHash(new Uint8Array(await file.arrayBuffer())), claim.report.papers);
+    setMatch(match);
+    onMatch(!!match);
   }
 
   return (
     <>
       <p>
         {name
-          ? `${name}, born ${calendarDay(born!)}, died on ${day(claim.report.died)}.`
-          : `Died on ${day(claim.report.died)}. Open the fund’s invitation again to see the name.`}
+          ? `${name}, born ${calendarDay(born!)}, died on ${calendarDay(dayOfDeath(claim.report.died))}.`
+          : `Died on ${calendarDay(dayOfDeath(claim.report.died))}. Open the fund’s invitation again to see the name.`}
       </p>
       {!yours && (
         <Field

@@ -117,6 +117,8 @@ export function Sheet({ title, children, foot, onClose }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(0);
   const pressedOutside = useRef(false);
+  /** When the sheet last became another one. The second tap of a double tap is not meant for that one. */
+  const turned = useRef(0);
   const leave = useRef(onClose);
   leave.current = onClose;
   const id = useId();
@@ -147,6 +149,7 @@ export function Sheet({ title, children, foot, onClose }: SheetProps) {
   // One sheet can turn into the next, such as an attempt into its result. That one is read from the top.
   const words = typeof title === 'string' ? title : '';
   useEffect(() => {
+    turned.current = Date.now();
     dialog.current!.scrollTop = 0;
     dialog.current!.querySelector('h1')!.focus();
   }, [words]);
@@ -173,7 +176,7 @@ export function Sheet({ title, children, foot, onClose }: SheetProps) {
         if (sending.current) dialog.current.showModal();
         else onClose();
       }}
-      onPointerDown={(event) => (pressedOutside.current = outside(event))}
+      onPointerDown={(event) => (pressedOutside.current = outside(event) && Date.now() - turned.current > 500)}
       onPointerUp={(event) => pressedOutside.current && outside(event) && close()}
     >
       <header>

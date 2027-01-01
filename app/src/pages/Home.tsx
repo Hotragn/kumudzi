@@ -137,7 +137,7 @@ export function HomePage() {
           We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. When somebody dies there, all 1,000 give in one payment, and the network charges exactly as much for it as in a fund of 20.
         </p>
         <p>
-          Members do not have to live in one place. In the practice fund, Isaac pays from London in pounds, and his money arrives in dollars in the same moment.
+          Families do not have to live in one place. A relative in another country can open a link and pay for a family in pounds. It arrives in the fund as dollars in the same step, and the relative needs no account.
         </p>
       </section>
 
@@ -165,7 +165,7 @@ export function HomePage() {
         </details>
         <details>
           <summary>Who can see our names?</summary>
-          <p>Only people with your fund’s invitation. Names and birth dates are locked with a key that is inside that link. Anybody else sees the amounts, and account codes in place of names.</p>
+          <p>Only people with your fund’s invitation. Names and birth dates are locked with a key that is inside that link. Anybody else sees the fund’s name, the amounts and dates, and account codes in place of names.</p>
         </details>
         <details>
           <summary>Is this real money?</summary>

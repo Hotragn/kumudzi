@@ -31,6 +31,12 @@ export interface Account {
   signer: Signer;
 }
 
+/** A funeral home that can be paid. */
+export interface Payee {
+  name: string;
+  address: string;
+}
+
 /** A fund that is still being put together. */
 export interface Draft {
   name: string;
@@ -66,6 +72,8 @@ interface Device {
   funds: Record<string, string>;
   /** What unlocks the names in a fund, by fund. */
   keys: Record<string, string>;
+  /** The funeral home that sent its account for a fund, by fund. */
+  payees: Record<string, Payee>;
   draft: Draft;
 }
 
@@ -73,7 +81,7 @@ export const DAY = 86_400;
 export const NO_DRAFT: Draft = { name: '', gift: '25', you: '', helpers: [], waiting: 90 * DAY, window: 2 * DAY, notice: 30 * DAY };
 /** Funds of an earlier contract cannot be opened any more, so what was saved for them is left alone. */
 const STORE = 'kumudzi-2';
-const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, keys: {}, draft: NO_DRAFT };
+const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, keys: {}, payees: {}, draft: NO_DRAFT };
 
 function load(): Device {
   try {
@@ -216,6 +224,9 @@ export function rememberFund(id: string, name: string) {
 }
 
 export const rememberKey = (fund: string, key: string) => change(({ keys }) => ({ keys: { ...keys, [fund]: key } }));
+
+export const rememberPayee = (fund: string, payee: Payee) =>
+  change(({ payees, names }) => ({ payees: { ...payees, [fund]: payee }, names: { [payee.address]: payee.name, ...names } }));
 
 export const saveDraft = (next: Partial<Draft>) => change(({ draft }) => ({ draft: { ...draft, ...next } }));
 

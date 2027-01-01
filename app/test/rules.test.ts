@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Book, Claim, Person, Stage } from '@kumudzi/sdk';
-import { askedOf, coveredFrom, isInvolved, stateOf } from '../src/rules.ts';
+import { askedOf, calendar, coveredFrom, dayOfDeath, isInvolved, isSamePerson, secondsOfDeath, stateOf } from '../src/rules.ts';
 
 const DAY = 86_400n;
 const person = (since: bigint, buried = false) => ({ since, buried }) as Person;
@@ -47,4 +47,24 @@ test('whoever is paid, or now holds the share, cannot confirm', () => {
     assert.equal(isInvolved(address, claim({ tag: 'Reported' }), books(false, 'heir')), true, address);
   }
   assert.equal(isInvolved('daniel', claim({ tag: 'Reported' }), books()), false);
+});
+
+test('a day of death is the same day in every country', () => {
+  const now = BigInt(Date.UTC(2027, 0, 10, 15) / 1000);
+  const earlier = secondsOfDeath('2027-01-01', '2027-01-10', now);
+  for (const zone of ['America/Los_Angeles', 'UTC', 'Africa/Blantyre', 'Pacific/Auckland']) {
+    process.env.TZ = zone;
+    assert.equal(dayOfDeath(earlier), '2027-01-01', zone);
+  }
+  // Today is this moment, and no day is ever in the future.
+  assert.equal(secondsOfDeath('2027-01-10', '2027-01-10', now), now);
+  assert.equal(secondsOfDeath('2027-01-10', '2027-01-11', now - 36_000n), now - 36_000n);
+  process.env.TZ = 'America/New_York';
+  assert.equal(calendar(new Date('2027-01-01T02:00:00Z')), '2026-12-31');
+});
+
+test('the same person is known again, however the name was typed', () => {
+  const person = (name: string, born: string) => ({ name, born, salt: '' });
+  assert.ok(isSamePerson(person('Ivy  Banda ', '1945-07-07'), person('ivy banda', '1945-07-07')));
+  assert.ok(!isSamePerson(person('Ivy Banda', '1945-07-07'), person('Ivy Banda', '1975-07-07')));
 });

@@ -67,7 +67,7 @@ function What() {
         </Action>
       }
     >
-      <Field label="What is it called?" placeholder="Acacia Road" value={name} onChange={(event) => saveDraft({ name: event.target.value })} {...NAME} problem="Give the fund a name." />
+      <Field label="What is it called?" placeholder="Acacia Road" hint="Anybody can see this name, so leave out what should stay private." value={name} onChange={(event) => saveDraft({ name: event.target.value })} {...NAME} problem="Give the fund a name." />
       <Choice label="When someone dies, each family gives" value={gift} onChange={(value) => saveDraft({ gift: value })} options={GIFTS} />
       <p className="note">With 20 families, a grieving family would receive ${(Number(gift) * 20).toLocaleString('en')}.</p>
     </Screen>

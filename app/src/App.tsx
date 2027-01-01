@@ -1,10 +1,11 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { isNamesKey } from '@kumudzi/sdk';
 import { ClothPrints } from './cloth.tsx';
-import { acceptNames, rememberKey } from './device.ts';
+import { acceptNames, rememberKey, rememberPayee } from './device.ts';
 import { ADDRESS, cleanName, readNames } from './links.ts';
+import { AbroadPage } from './pages/Abroad.tsx';
 import { FundPage } from './pages/Fund.tsx';
-import { HelperPage } from './pages/Helper.tsx';
+import { HelperPage, ReceivePage } from './pages/Helper.tsx';
 import { HomePage } from './pages/Home.tsx';
 import { NewPage, stepOf } from './pages/New.tsx';
 import { TryPage } from './pages/Try.tsx';
@@ -59,6 +60,10 @@ export function App() {
       acceptNames(readNames(name ?? ''));
       history.replaceState(null, '', `#/f/${fund}`);
     }
+    if (fund && extra === 'pay-to' && ADDRESS.test(detail ?? '')) {
+      rememberPayee(fund, { address: detail!, name: cleanName(name) ?? 'The funeral home' });
+      history.replaceState(null, '', `#/f/${fund}`);
+    }
   }, [fund, extra, detail, name]);
 
   return (
@@ -83,15 +88,17 @@ export function App() {
   );
 
   function screen() {
+    if (fund && extra === 'for' && ADDRESS.test(detail ?? '')) return <AbroadPage id={fund} book={detail!} name={cleanName(name) ?? 'Somebody'} />;
     if (fund) {
       const asking = extra === 'let-in' && ADDRESS.test(detail ?? '') ? { address: detail!, name: cleanName(name) ?? 'Somebody' } : undefined;
       const replacing =
         extra === 'replace' && ADDRESS.test(detail ?? '') && ADDRESS.test(name ?? '') ? { old: detail!, address: name!, name: cleanName(nickname) ?? 'Somebody' } : undefined;
-      return <FundPage key={fund} id={fund} asking={asking} replacing={replacing} />;
+      return <FundPage key={fund} id={fund} asking={asking} replacing={replacing} payee={extra === 'pay-to'} />;
     }
     if (page === 'try') return <TryPage />;
     if (page === 'new') return <NewPage step={stepOf(rest[0])} helper={rest[0] === 'add' && ADDRESS.test(rest[1] ?? '') ? { address: rest[1]!, name: cleanName(rest[2]) ?? 'Helper' } : undefined} />;
     if (page === 'help') return <HelperPage fund={rest[0] ?? 'a fund'} founder={rest[1] ?? 'Somebody'} replacing={rest[3] ? { fund: rest[2]!, old: rest[3] } : undefined} />;
+    if (page === 'receive' && rest[1]) return <ReceivePage name={rest[0]!} fund={rest[1]} />;
     return <HomePage />;
   }
 }

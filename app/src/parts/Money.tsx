@@ -3,6 +3,7 @@ import { newPerson, yourself, type PersonDetails } from '@kumudzi/sdk';
 import { useId, useState } from 'react';
 import { findPerson, rememberPeople, useDevice } from '../device.ts';
 import { count, day, span } from '../words.ts';
+import { calendar, isSamePerson } from '../rules.ts';
 import { useFundParts, type Member } from './fund.ts';
 import { Action, Choice, Done, Field, NAME, Sheet } from './ui.tsx';
 
@@ -26,6 +27,8 @@ export function JoinSheet({ onClose }: { onClose(): void }) {
 
   async function join() {
     const details = people.map(({ name, born }) => newPerson(name, born));
+    const twice = details.find((person, i) => details.slice(0, i).some((other) => isSamePerson(other, person)));
+    if (twice) throw new Error(`${twice.name} is in this list twice.`);
     rememberPeople(details);
     await society.join(me!.signer, funerals, details, namesKey);
     await refresh();
@@ -72,7 +75,7 @@ function PersonFields({ label, person, onChange }: { label: string; person: { na
   return (
     <>
       <Field label={label} value={person.name} onChange={(event) => onChange({ name: event.target.value })} {...NAME} problem="Enter a full name." />
-      <Field label="Born" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={person.born} onChange={(event) => onChange({ born: event.target.value })} required problem="Enter a real date of birth." />
+      <Field label="Born" type="date" min="1900-01-01" max={calendar(new Date())} value={person.born} onChange={(event) => onChange({ born: event.target.value })} required problem="Enter a real date of birth." />
     </>
   );
 }
@@ -85,6 +88,8 @@ export function CoverSheet({ family, onClose }: { family: Member; onClose(): voi
 
   async function cover() {
     const details = newPerson(person.name, person.born);
+    const covered = family.book.people.flatMap(({ seal, buried }) => (buried ? [] : (findPerson(known, seal) ?? [])));
+    if (covered.some((other) => isSamePerson(other, details))) throw new Error(`${details.name} is already covered.`);
     rememberPeople([details]);
     const all: PersonDetails[] = [...family.book.people.flatMap(({ seal }) => findPerson(known, seal) ?? []), details];
     await society.addPerson(me!.signer, family.id, all, namesKey);
