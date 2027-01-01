@@ -6,7 +6,7 @@
 
 **Try it:** https://hotragn.github.io/kumudzi/ and press **Try a practice fund**. It takes about two minutes on a phone or a laptop, with play money and no sign-up.
 
-You are one of eight families on a street. You put in $100. A neighbour's mother dies, you look at the certificate and answer, and $200 goes to the funeral home and the family. Then you can try three ways to take the rest for yourself: a neighbour's share, a lie about a neighbour's death, and your own money before the next funeral. The neighbours act from accounts of their own, and every step is a real transaction on Stellar's test network.
+You are one of eight families on a street. You put in $100. A neighbour's mother dies, you look at the certificate and answer, and $200 goes to the funeral home and the family. Then you can try three ways to take the rest for yourself: a neighbour's share, a lie about a neighbour's death, and your own money before the next funeral. The neighbours act from accounts of their own, and every payment and answer is a real transaction on Stellar's test network. The contract itself refuses the thefts. Most of them fail before they are sent, so they leave no transaction.
 
 ## Who it is for
 
@@ -16,7 +16,7 @@ In Dunoon, Cape Town, about 1,000 people from Malawi each give R50 when one of t
 
 In many groups one person ends up holding the money. In Saint Vincent, the president of a burial society with more than 1,700 members went to prison after he pleaded guilty to stealing more than EC$82,000 ([iWitness News, 2017](https://www.iwnsvg.com/2017/08/09/retirees-account-shows-impact-of-burial-society-heads-crime-video/)).
 
-Kumudzi keeps the custom, one equal gift from each family for each funeral, and removes the person who holds the cash. Families pay in before anybody dies, so nobody has to go round collecting afterwards.
+Kumudzi keeps the custom, one equal gift from each family for each funeral, and removes the person who holds the cash. Families pay in before anybody dies, so nobody has to go round collecting afterwards. That is a change: Dunoon collects after each death. In return the fund shows who is running low while there is still time, and anybody can pay in for them, also a relative abroad who is not in the fund.
 
 The name is from a Chichewa phrase in the GroundUp article, "Ayenera akagone kumudzi": he has to go and rest at home.
 
@@ -50,9 +50,9 @@ I made both payments within a few minutes of each other, because the network cha
 
 1. **A fund has fixed rules.** Starting one creates its own contract. What each family gives, the waiting time for new people and the number of people who have to confirm can never change, not even by whoever started it. The people who confirm can replace one of themselves, if enough of them agree.
 2. **Families put money in.** It is enough for a certain number of funerals. What is not used stays theirs. They can ask for it back on any day and nobody has to agree, but it returns only after a notice period, about 30 days in a real fund. Until then it still gives. Nobody can empty the fund when they hear that somebody has died. A new family is covered after a waiting time.
-3. **A death is reported.** The request names the person, the funeral home, what it is owed, and the family's account.
-4. **Two people confirm it.** The group chooses who can confirm when it starts, three people or more, and the contract lets a group ask for more than two. Nobody can confirm a request that pays them or their own family. New families are let in the same way.
-5. **Anybody can object.** After the confirmations there is time for members to say that something is wrong. Enough objections close the request: two, or one member in ten in a larger fund. The family it is about can close it alone, so nobody can be declared dead while they are there to say no. A request that is confirmed before somebody's notice ends holds their money until there was time to pay. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
+3. **A death is reported.** The request names the person and the family's account. The family can also name a funeral home and what it is owed. The home answers a link with its account, so nobody types an account code.
+4. **Two people confirm it.** The group chooses who can confirm when it starts, three people or more, and the contract lets a group ask for more than two. The contract does not let anybody confirm a request from their own share or one that pays their account. It compares accounts, so it cannot know who is a cousin of whom. New families are let in the same way.
+5. **Members can object.** After the confirmations there is time for families with money in the fund, once their waiting time is over, to say that something is wrong. Enough objections close the request: two, or one member in ten in a larger fund. Whoever holds the share it is about can close it alone. So nobody with a share of their own can be declared dead while they are there to say no. The app does not send notifications. It has a button to tell the group. A request that is confirmed before somebody's notice ends holds their money until there was time to pay. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
 6. **The money goes out.** Anybody can send the payment, and it can only go to the accounts in the request. The funeral home is paid first and the family receives the rest.
 
 The fund never promises more than it holds, because a payment is one gift from each family that still has money in. If the person who died held the family's share, what is left of it passes to the family.
@@ -70,16 +70,16 @@ The contract and the SDK use the words of a paper burial society: a *society* is
 | Smart accounts with passkeys | Families do not have a wallet or a seed phrase. A fingerprint, a face or a screen lock signs. The account is OpenZeppelin's smart account contract, checked on the ledger with secp256r1 | [`accounts/`](accounts/src/lib.rs), [`passkey.ts`](sdk/src/passkey.ts) |
 | Stellar Asset Contract | A fund can use any Stellar asset. The app uses a practice dollar, and the 1,000 member test used lumens | [`books.rs`](contract/src/books.rs) |
 | `try_transfer` for each payment | If one account cannot receive its part, the other is still paid and the first can be tried again | [`claims.rs`](contract/src/claims.rs) |
-| Path payments on the Stellar exchange | Isaac works in London. One transaction changes his 75 pounds into 100 dollars, which he then pays into the fund | [`dollars.ts`](sdk/src/dollars.ts) |
+| Path payments on the Stellar exchange | A relative abroad opens a link from any family in a fund and pays in pounds, without an account. One transaction changes the pounds into dollars, and a second one pays them into that family's share. The rate is our own standing offer, £0.75 for $1 | [`relative.ts`](sdk/src/relative.ts) |
 | Contract events | The list of what happened in a fund comes from the network, with a link to each transaction | [`activity.ts`](sdk/src/activity.ts) |
 | Ledger entries read over RPC | Anybody can add up every share from a browser, without a server of ours. The app also refuses a fund whose code is not the published contract | [`verify.ts`](sdk/src/verify.ts) |
 | Low fees | A gift of a few dollars has to be worth sending | [table above](#one-real-result) |
 
 There is no backend. The page talks to Stellar and to nothing else.
 
-## Names stay private
+## People's names stay private
 
-These groups are often formed by migrants, and a public list of who they are and who has died could put people at risk. So the ledger never holds a readable name. For each person it stores two things:
+These groups are often formed by migrants, and a public list of who they are and who has died could put people at risk. So the ledger never holds a readable name of a person. The fund's name, the amounts, the dates and the account addresses are public, and the app says so when you name a fund. For each person it stores two things:
 
 - **A seal**: a SHA-256 hash of a random salt, the name and the birth date. It cannot be changed later, so nobody can swap in another person after a death.
 - **The same details, encrypted** with a key that belongs to the fund (AES-256-GCM). The key is made on the founder's device and travels inside the invitation, after the `#`, which browsers do not send to servers. Everybody who was invited can read who is in the fund, also on a new phone, and nobody else can.
@@ -96,7 +96,7 @@ On a new phone, "I already have an account" asks for one signature. The public k
 
 Live on testnet, and used by the commands above:
 
-- The contract, the web app, the practice fund, starting a fund, inviting people by link, passkey accounts, reporting, confirming, objecting, paying, asking for money back, replacing somebody who confirms, and checking the money.
+- The contract, the web app, the practice fund, starting a fund, inviting people by link, passkey accounts, paying in from abroad, reporting, paying a funeral home, confirming, objecting, paying, asking for money back, replacing somebody who confirms, and checking the money.
 - The practice dollars and pounds are ours. The account that issued them gave up its only key, so nobody can change them now, including us ([transaction](https://stellar.expert/explorer/testnet/tx/b2b102ba869ec1106663f04fb1fdb47b93192437ac7cd8ff30c415ceea7f0a67)). `npm run mint` makes new ones after a testnet reset.
 
 Not done, or not proven:
@@ -106,15 +106,16 @@ Not done, or not proven:
 - **Two dishonest people who confirm can approve a lie about somebody who cannot answer.** They can also vote out the others. Each request pays for one funeral at most, a person can be paid for only once, the family it is about can stop it alone, and other members can object while there is time.
 - **A death that is reported late can still find somebody gone.** The notice period protects a funeral if it is reported and confirmed before the notice of a leaving family ends. After that, the family has left.
 - **A family may keep only one gift in the fund and refill it after each funeral.** It is covered like the others, but if two deaths come close together, the second payment is smaller.
+- **Small groups can be blocked.** In a fund of up to 20 families, two members who object can stop any request. The family can ask again, but nobody can overrule the two.
 - **A confirmed request does not expire.** If nobody sends the payment for months, families that joined in between give to it too.
-- **No cash in or out.** A real group needs a local partner to turn cash into digital money. This version does not connect to one.
+- **No cash in or out.** A real group needs a local partner to turn cash into digital money. We tried Stellar's public test anchor for this. Signing in and asking for a deposit worked, but the anchor could not send the money, because its own account was out of lumens (`txINSUFFICIENT_BALANCE`). So the app has no button for it.
 - **Nobody from a real burial society has used it yet.** The need comes from published reports, not from my own interviews.
 - **Varial wallet (formerly Freighter).** The app has a button for it, but I have only tested the accounts it creates in the browser. The choice has to be made again after a reload.
-- **The same person covered by two families.** The ledger holds seals, not names, so the contract cannot tell. The people who confirm have to notice.
+- **The same person covered by two families.** The ledger holds seals, not names, so the contract cannot tell. The app warns the people who confirm if it can read the same name and birth date twice.
 - **Passkeys belong to one web address.** If the app moves to another domain, its passkeys do not come along. I tested them with the virtual authenticator of Chromium, not on every phone.
 - **Devices without passkeys keep a key in the browser.** It is stored unencrypted and is gone if the browser is cleared.
 - **Quiet shares.** The network archives a share that nobody has touched for about 175 days. The money stays in the contract, and the next transaction that uses the share should restore it. I have not tested that, and until then the app cannot show it.
-- **Joining has a cost.** In the recorded practice fund, joining cost each family 0.38 to 0.56 test lumens, mostly rent for keeping the share on the ledger. The app does not cover these fees for members.
+- **Joining has a cost.** In the recorded practice fund, joining cost each family 0.38 to 0.56 test lumens, mostly rent for keeping the share on the ledger. The app does not cover these fees for members. On testnet they come from the free faucet, also for a phone that finds its account again. On the main network a member or the group would have to pay them.
 - **Local law.** Many countries regulate funeral cover. A real group must check its own rules first.
 
 ## Deployment
@@ -138,7 +139,7 @@ Every transaction of the practice fund is listed in [`deployments/demo.json`](de
 | `npm run verify` | Adds up the two funds above from the ledger. Add an address to check another |
 | `npm run thousand` | A funeral in a fund of 1,000 members. Add a number for another size |
 | `npm test` | Type checks, and the tests of the SDK and the app |
-| `npm run test:phone` | Plays the app in a phone-sized browser on testnet: the practice fund, and a real fund with four phones, passkeys, a lost phone and somebody who tries to leave. Takes about five minutes. Run `npx playwright install chromium` first |
+| `npm run test:phone` | Plays the app in a phone-sized browser on testnet: the practice fund, and a real fund with four phones, passkeys, a lost phone, a funeral home, a cousin abroad and somebody who tries to leave. Takes about five minutes. Run `npx playwright install chromium` first |
 | `cargo test` | Contract tests, including random histories that must always add up. Needs Rust from [rustup](https://rustup.rs), which installs the right version by itself |
 
 To rebuild the contract you need Rust (through rustup) and the Stellar CLI 30.0.1: `scripts/build-contract.sh`. To upload your own copy, create a key with `stellar keys generate me --network testnet --fund` and run `scripts/upload.sh me`.

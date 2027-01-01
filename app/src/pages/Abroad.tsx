@@ -84,19 +84,21 @@ export function AbroadPage({ id, book: family, name }: { id: string; book: strin
       <p className="lead">
         {who} is in {rules.name}, a fund that pays a family when someone dies. {possessive(who)} money in it {left ? `is enough for ${count(left, 'more funeral', 'more funerals')}` : 'is used up, so the family is not covered'}.
       </p>
-      {started ? (
-        <p>
-          You are sending {pounds(funerals)}, which puts {dollars(funerals)} into the fund.
+      <form>
+        {started ? (
+          <p>
+            You are sending {pounds(funerals)}, which puts {dollars(funerals)} into the fund.
+          </p>
+        ) : (
+          <Choice label="How much" value={funerals} onChange={setFunerals} options={CHOICES.map((n) => ({ value: n, label: pounds(n), note: count(n, 'funeral') }))} />
+        )}
+        <Action act={send} doing={`Sending ${pounds(funerals)}`}>
+          Send {pounds(funerals)}
+        </Action>
+        <p className="note">
+          It arrives as {dollars(funerals)}. Stellar changes the pounds on the way, at our fixed practice rate of £0.75 for $1. This is play money, so you need no account and no bank.
         </p>
-      ) : (
-        <Choice label="How much" value={funerals} onChange={setFunerals} options={CHOICES.map((n) => ({ value: n, label: pounds(n), note: count(n, 'funeral') }))} />
-      )}
-      <Action act={send} doing={`Sending ${pounds(funerals)}`}>
-        Send {pounds(funerals)}
-      </Action>
-      <p className="note">
-        It arrives as {dollars(funerals)}. Stellar changes the pounds on the way, at our fixed practice rate of £0.75 for $1. This is play money, so you need no account and no bank.
-      </p>
+      </form>
     </div>
   );
 }
