@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import { PRACTICE, TESTNET, addressOf, explorer, formatAmount, practiceActor, practiceDollar } from '@kumudzi/sdk';
 import { acceptNames, accountsFor, findAccount, findPerson, prepare, useDevice, type Account } from '../device.ts';
 import { canUsePasskeys } from '../passkey.ts';
-import { linkTo } from '../links.ts';
+import { abroadLink, linkTo } from '../links.ts';
 import { connectVarial } from '../varial.ts';
-import { capital, count, first, list, spell } from '../words.ts';
+import { capital, count, first, list, possessive, spell } from '../words.ts';
 import { Cloth } from '../cloth.tsx';
 import { useFundParts, type Member } from './fund.ts';
 import { useEnter } from './Enter.tsx';
@@ -171,11 +171,11 @@ export function ReplaceSheet({ chosen, onClose }: { chosen?: { old: string; addr
 
 /** Lets somebody who is not in the fund pay for a family that is. */
 export function AbroadButton({ member }: { member: Member }) {
-  const { id, me, rules, asset } = useFundParts();
-  if (!asset.equals(practiceDollar(TESTNET))) return null;
-  const name = member.yours ? (me?.name ?? 'Somebody') : member.name;
+  const { id, rules, asset, nameOfSeal } = useFundParts();
+  const [person] = member.book.people.flatMap(({ seal, buried }) => (buried ? [] : (nameOfSeal(seal) ?? [])));
+  if (!person || !asset.equals(practiceDollar(TESTNET))) return null;
   return (
-    <Share link={linkTo('f', id, 'for', member.id, name)} text={`Will you help keep ${first(name)}’s family covered in ${rules.name}?`} kind="soft">
+    <Share link={abroadLink(id, member.id, person)} text={`Will you help keep ${member.yours ? 'my' : possessive(first(person.name))} family covered in ${rules.name}?`} kind="soft">
       Ask a relative abroad to pay
     </Share>
   );

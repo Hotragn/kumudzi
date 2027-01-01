@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanName, inviteLink, readNames } from '../src/links.ts';
+import { abroadLink, cleanName, inviteLink, readNames, readPerson } from '../src/links.ts';
 
 const MERCY = `G${'A'.repeat(55)}`;
 
@@ -25,4 +25,11 @@ test('a link cannot use the words of the app as a name', () => {
 test('a damaged link is not an error', () => {
   for (const text of ['', '{', 'null', '[1]']) assert.deepEqual(readNames(text), {}, text);
   assert.equal(cleanName('x'.repeat(100))?.length, 60);
+});
+
+test('the link for a relative carries the details that open a seal, and nothing else counts', () => {
+  const person = { name: 'Mercy Chirwa', born: '1975-11-21', salt: 'ab'.repeat(16) };
+  const last = new URL(abroadLink('CFUND', MERCY, person)).hash.split('/').at(-1)!;
+  assert.deepEqual(readPerson(decodeURIComponent(last)), person);
+  for (const text of [undefined, '', 'Mercy Chirwa', '{"name":"Mercy Chirwa"}']) assert.equal(readPerson(text), undefined, text);
 });

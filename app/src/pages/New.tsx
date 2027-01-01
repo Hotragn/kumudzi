@@ -181,7 +181,7 @@ function Check() {
     ['Who confirms', `${list(['You', ...helpers.map((person) => person.name)])}. Two have to agree. If one of you can no longer do it, the other two choose somebody new.`],
     ['Then', `Everyone has ${span(window)} to say if something is wrong. Two objections stop the payment, or one member in ten in a big fund. The family it is about can stop it alone.`],
     ['New people', waiting ? `Covered after ${span(waiting)}` : 'Covered at once'],
-    ['Leaving', `What you have not used is yours. It comes back ${span(notice)} after you ask, so nobody can empty the fund when somebody has died.`],
+    ['Leaving', `What you have not used is yours. It comes back ${span(notice)} after you ask, so nobody can rush to take money out when somebody has died.`],
   ];
   return (
     <Screen

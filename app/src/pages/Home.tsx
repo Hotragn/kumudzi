@@ -155,7 +155,7 @@ export function HomePage() {
         </details>
         <details>
           <summary>What if I want to leave?</summary>
-          <p>Ask for what is left of your money on any day. Nobody has to agree. In a real fund it comes back after about 30 days, and until then you still give and are still covered. So nobody can empty the fund when they hear that somebody has died.</p>
+          <p>Ask for what is left of your money on any day. Nobody has to agree. In a real fund it comes back after about 30 days, and until then you still give and are still covered. So nobody can rush to take money out when they hear that somebody has died.</p>
         </details>
         <details>
           <summary>What if two people lie together?</summary>

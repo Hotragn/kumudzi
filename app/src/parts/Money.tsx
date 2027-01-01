@@ -2,7 +2,7 @@
 import { newPerson, yourself, type PersonDetails } from '@kumudzi/sdk';
 import { useId, useState } from 'react';
 import { findPerson, rememberPeople, useDevice } from '../device.ts';
-import { count, day, span } from '../words.ts';
+import { count, day, list, span, spell } from '../words.ts';
 import { calendar, isSamePerson } from '../rules.ts';
 import { useFundParts, type Member } from './fund.ts';
 import { Action, Choice, Done, Field, NAME, Sheet } from './ui.tsx';
@@ -18,7 +18,7 @@ function useAmounts() {
 
 /** Joins a fund: who you are, who you cover, and how much you put in. */
 export function JoinSheet({ onClose }: { onClose(): void }) {
-  const { society, me, refresh, worth, rules, namesKey } = useFundParts();
+  const { society, me, refresh, worth, rules, namesKey, officers, nameOf, practice } = useFundParts();
   const form = useId();
   const [funerals, setFunerals] = useState(4);
   const [people, setPeople] = useState([{ name: me?.name ?? '', born: '' }]);
@@ -46,6 +46,11 @@ export function JoinSheet({ onClose }: { onClose(): void }) {
       <form id={form}>
         <p>Each funeral takes {worth(1)} of it. What is not used stays yours. If you ask for it back, it returns after {span(Number(rules.notice))}.</p>
         <Choice label="How much" value={funerals} onChange={setFunerals} options={useAmounts()} />
+        {!practice && (
+          <p>
+            A death is confirmed by {spell(rules.approvals)} of these people: <b>{list(officers.map(nameOf))}</b>. Only put money in if you know them and trust them not to lie together.
+          </p>
+        )}
         <h2>Who it covers</h2>
         {people.map((person, i) => (
           <div className="pair" key={i}>
@@ -181,7 +186,7 @@ export function TakeOutSheet({ from, onClose }: { from: Member; onClose(): void 
       <p>
         You have {worth(from.left)} in the fund. It is yours, and nobody has to agree. It comes back {notice} after you ask{practice && ', and in a real fund after about 30 days'}.
       </p>
-      <p>Until then it still counts. So nobody can empty the fund when they hear that somebody has died.</p>
+      <p>Until then it still counts. So nobody can rush to take money out when they hear that somebody has died.</p>
       <Choice label="How much" value={funerals} onChange={setFunerals} options={options} />
       {funerals === from.left && <p className="note">After that, your family is not covered any more.</p>}
       <Action act={ask} doing="Asking the fund">

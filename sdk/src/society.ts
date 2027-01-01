@@ -370,6 +370,10 @@ export const collectable = ({ ends }: Notice, { held_until }: Pick<Totals, 'held
 export const objectionsNeeded = ({ objections }: Pick<Rules, 'objections'>, { active }: Pick<Totals, 'active'>) =>
   Math.max(objections, Math.ceil(active / 10));
 
+/** The owner asked for everything back. The contract then takes no more money for this book. */
+export const isLeaving = (book: Pick<Book, 'until' | 'notice'>, totals: Pick<Totals, 'funerals'>) =>
+  stampsLeft(book, totals) > 0 && book.notice.ends > 0n && book.notice.keep === 0;
+
 /** How many more funerals a book's stamps reach. */
 export const stampsLeft = (book: Pick<Book, 'until'>, totals: Pick<Totals, 'funerals'>) =>
   Math.max(0, book.until - totals.funerals);

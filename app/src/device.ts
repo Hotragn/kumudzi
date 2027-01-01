@@ -17,6 +17,7 @@ import {
   openPasskeyAccount,
   passkeySigner,
   practiceDollar,
+  type PendingPayment,
   type PersonDetails,
   type Practice,
   type Signer,
@@ -74,6 +75,8 @@ interface Device {
   keys: Record<string, string>;
   /** The funeral home that sent its account for a fund, by fund. */
   payees: Record<string, Payee>;
+  /** Payments from abroad that have not arrived yet, by share. */
+  payments: Record<string, PendingPayment>;
   draft: Draft;
 }
 
@@ -81,7 +84,7 @@ export const DAY = 86_400;
 export const NO_DRAFT: Draft = { name: '', gift: '25', you: '', helpers: [], waiting: 90 * DAY, window: 2 * DAY, notice: 30 * DAY };
 /** Funds of an earlier contract cannot be opened any more, so what was saved for them is left alone. */
 const STORE = 'kumudzi-2';
-const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, keys: {}, payees: {}, draft: NO_DRAFT };
+const EMPTY: Device = { accounts: [], names: {}, people: [], practices: {}, funds: {}, keys: {}, payees: {}, payments: {}, draft: NO_DRAFT };
 
 function load(): Device {
   try {
@@ -227,6 +230,12 @@ export const rememberKey = (fund: string, key: string) => change(({ keys }) => (
 
 export const rememberPayee = (fund: string, payee: Payee) =>
   change(({ payees, names }) => ({ payees: { ...payees, [fund]: payee }, names: { [payee.address]: payee.name, ...names } }));
+
+/** Keeps a payment until it has arrived, so that closing the page does not lose the money on its way. */
+export const keepPayment = (share: string, payment: PendingPayment) => change(({ payments }) => ({ payments: { ...payments, [share]: payment } }));
+
+export const paymentArrived = (share: string) =>
+  change(({ payments }) => ({ payments: Object.fromEntries(Object.entries(payments).filter(([other]) => other !== share)) }));
 
 export const saveDraft = (next: Partial<Draft>) => change(({ draft }) => ({ draft: { ...draft, ...next } }));
 

@@ -1,3 +1,5 @@
+import { isPerson, type PersonDetails } from '@kumudzi/sdk';
+
 /** Links that carry names, and the key to more of them, from one person to another. They sit after the "#", which browsers do not send to servers. */
 
 export const ADDRESS = /^[GC][A-Z2-7]{55}$/;
@@ -12,6 +14,22 @@ export const linkTo = (...parts: string[]) =>
  */
 export const inviteLink = (fund: string, key: string | undefined, names: Record<string, string>) =>
   linkTo('f', fund, 'with', key ?? '-', JSON.stringify(names));
+
+/**
+ * A link for a relative abroad. It names one person the share covers, with the
+ * details that open their seal, so that nobody can put another name in it.
+ */
+export const abroadLink = (fund: string, share: string, { name, born, salt }: PersonDetails) =>
+  linkTo('f', fund, 'for', share, JSON.stringify({ name, born, salt }));
+
+export function readPerson(text = ''): PersonDetails | undefined {
+  try {
+    const person: unknown = JSON.parse(text);
+    return isPerson(person) ? person : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Words the app uses itself. As a name in a link they would make it say something false. */
 const TAKEN = /^(you|somebody|member \d+)$/i;

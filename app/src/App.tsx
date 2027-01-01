@@ -2,7 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react';
 import { isNamesKey } from '@kumudzi/sdk';
 import { ClothPrints } from './cloth.tsx';
 import { acceptNames, rememberKey, rememberPayee } from './device.ts';
-import { ADDRESS, cleanName, readNames } from './links.ts';
+import { ADDRESS, cleanName, readNames, readPerson } from './links.ts';
 import { AbroadPage } from './pages/Abroad.tsx';
 import { FundPage } from './pages/Fund.tsx';
 import { HelperPage, ReceivePage } from './pages/Helper.tsx';
@@ -88,7 +88,7 @@ export function App() {
   );
 
   function screen() {
-    if (fund && extra === 'for' && ADDRESS.test(detail ?? '')) return <AbroadPage id={fund} book={detail!} name={cleanName(name) ?? 'Somebody'} />;
+    if (fund && extra === 'for' && ADDRESS.test(detail ?? '')) return <AbroadPage id={fund} book={detail!} person={readPerson(name)} />;
     if (fund) {
       const asking = extra === 'let-in' && ADDRESS.test(detail ?? '') ? { address: detail!, name: cleanName(name) ?? 'Somebody' } : undefined;
       const replacing =
