@@ -1,0 +1,13 @@
+{
+  "about": "Made by app/phone/real.test.ts on 1 January 2027. The four families, the funeral home and the cousin were played by test browsers with virtual authenticators.",
+  "society": "CAPLFZHLIUSB66HM5FBO332AIXYHDDIUSCOAK4FBGYNIIZ6NU4KBONI6",
+  "steps": [
+    { "what": "A death is reported", "hash": "dc7a9bd715428c7e635216440bff7bb19e640a26f995baed09f193bc75a4224c" },
+    { "what": "After that, a family asks for its money back", "hash": "ff433979651a5d5f47786d37408fcecfc726632602e52ba9bfcf69fcec689110" },
+    { "what": "The first person confirms", "hash": "e0e2b78b1acc164075052efa72bd590f6aac807a91dc851e72615b97b1ca2b63" },
+    { "what": "The second person confirms", "hash": "c0faf552071ad51d42d8e46bc3c73dd659fba41217de8089ebc59aac604fe839" },
+    { "what": "The funeral is paid, and all four families give", "hash": "b5f9a2f6319ddeab8950d45db23299ed7e7ae4f45941054651c37726bd6b79b1" },
+    { "what": "The notice ends and the family takes out the rest", "hash": "4d3a09fafae82b6a910594f7cb4ce7f3cdb7b10860c93afab7ca480efc98667a" },
+    { "what": "A cousin abroad pays into a family's share", "hash": "e7e5262632596486ba297fe13587b6d89dcbe2a65f22ce3f5c954a614cda583d" }
+  ]
+}

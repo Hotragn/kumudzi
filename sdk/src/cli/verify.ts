@@ -5,7 +5,7 @@ import { TESTNET, explorer, verifySociety } from '../index.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root));
-const recorded = ['demo', 'thousand'].map(
+const recorded = ['demo', 'passkeys', 'thousand'].map(
   (name) => (JSON.parse(read(`deployments/${name}.json`).toString()) as { society: string }).society,
 );
 const code = createHash('sha256').update(read('wasm/kumudzi.wasm')).digest('hex');
