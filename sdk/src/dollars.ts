@@ -23,9 +23,23 @@ export async function fund(network: Network, address: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     const reply = await fetch(`${network.friendbot}?addr=${address}`, { signal: AbortSignal.timeout(FAUCET_LIMIT) }).catch(() => null);
     // 400 means the account already exists.
-    if (reply?.ok || reply?.status === 400) return;
+    if (reply?.ok || reply?.status === 400) return seen(network, address);
     if (attempt === 5) throw new Error('The test network is not answering. Try again in a minute.');
     await pause(attempt * 1000);
+  }
+}
+
+/** The faucet can answer a moment before the rest of the network knows the new account. */
+async function seen(network: Network, address: string): Promise<void> {
+  const server = new RoomyServer(network.rpcUrl);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await server.getAccount(address);
+      return;
+    } catch (error) {
+      if (attempt === 15) throw error;
+      await pause(1000);
+    }
   }
 }
 

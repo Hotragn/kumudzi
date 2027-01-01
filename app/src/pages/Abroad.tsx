@@ -58,14 +58,12 @@ export function AbroadPage({ id, book: family, name }: { id: string; book: strin
           <Tick /> Your {pounds(funerals)} became {dollars(funerals)} and is in the fund now.
         </p>
         <p>It belongs to {who}. It pays {possessive(who)} part when somebody in the fund dies, and keeps the family covered.</p>
-        <p>
+        <p className="receipts">
           {paid.exchange && (
             <a href={explorer('tx', paid.exchange)} target="_blank" rel="noreferrer">
               See the exchange
             </a>
           )}
-        </p>
-        <p>
           {paid.hash && (
             <a href={explorer('tx', paid.hash)} target="_blank" rel="noreferrer">
               See the payment
