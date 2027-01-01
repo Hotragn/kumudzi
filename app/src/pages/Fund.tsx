@@ -2,6 +2,7 @@
 import { TESTNET, neighboursMove, pause } from '@kumudzi/sdk';
 import { useEffect, useRef, useState } from 'react';
 import { accountsFor, keepAccounts, rememberFund, useDevice, type Account } from '../device.ts';
+import { useOpening } from '../opening.ts';
 import { Activity, useActivity } from '../parts/Activity.tsx';
 import { CheckSheet } from '../parts/Check.tsx';
 import { AddSheet, CoverSheet, JoinSheet, Returning, TakeOutSheet } from '../parts/Money.tsx';
@@ -27,6 +28,7 @@ interface Asks {
 export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
   const { society, snapshot, error, refresh } = useFund(id);
   const device = useDevice();
+  const opening = useOpening();
   const now = useNow();
   const practice = device.practices[id];
   const [chosen, setChosen] = useState<Account>();
@@ -42,7 +44,8 @@ export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
   }, [id, name]);
 
   if (!snapshot) {
-    if (practice && !error) return <Filling joined={practice.actors.map((actor) => actor.id)} />;
+    // Only right after it was filled. Later, the same words would say that you are not in it.
+    if (practice && !error && opening.fund === id) return <Filling joined={practice.actors.map((actor) => actor.id)} />;
     return (
       <div className="page notice" role="status">
         {error ? (

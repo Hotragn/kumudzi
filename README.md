@@ -37,14 +37,14 @@ I ran a funeral in a fund of **1,000 members** on testnet, the size of Dunoon. T
 | | |
 |---|---|
 | Members who gave | 1,000 |
-| Network fee for the payment | 0.1612717 XLM |
-| Fee for the same payment with [20 members](https://stellar.expert/explorer/testnet/tx/dbad2bb9a468828de13410850a8a8b39645a9c4528bff62c4ec39a8401c84bae) | 0.1612717 XLM |
-| Payment | [`3dcac2efa17c...`](https://stellar.expert/explorer/testnet/tx/3dcac2efa17c8ee00ab11ee0e4d9e56b8bdcf6b98309b29678aa5855f09aa563) |
-| Fund | [`CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E`](https://stellar.expert/explorer/testnet/contract/CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E) |
+| Network fee for the payment | 0.2233539 XLM |
+| Fee for the same payment with [20 members](https://stellar.expert/explorer/testnet/tx/51972e67bc8303ad66c0db190ad0c398adbb1b2bed2a8da4c3ba1544d0e985d3) | 0.2233539 XLM |
+| Payment | [`809ceab5cc05...`](https://stellar.expert/explorer/testnet/tx/809ceab5cc05228a6b4ce222072fddaaf4eb1e9cd101799dc2e558e0e233fcc2) |
+| Fund | [`CAUML72W7F2INMWT6M4UPIIAEOAOBPHFOUQQI2YRFZPRV2NBTNNEFJD7`](https://stellar.expert/explorer/testnet/contract/CAUML72W7F2INMWT6M4UPIIAEOAOBPHFOUQQI2YRFZPRV2NBTNNEFJD7) |
 
-[Open this fund in the app](https://hotragn.github.io/kumudzi/#/f/CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E). `npm run verify` reads all 1,000 shares from the ledger and checks that the money matches. `npm run thousand` repeats the whole test in about ten minutes. The recorded run took longer, because my computer was suspended for 80 minutes while members were joining.
+[Open this fund in the app](https://hotragn.github.io/kumudzi/#/f/CAUML72W7F2INMWT6M4UPIIAEOAOBPHFOUQQI2YRFZPRV2NBTNNEFJD7). `npm run verify` reads all 1,000 shares from the ledger and checks that the money matches. `npm run thousand` repeats the whole test. The recorded run took six and a half minutes.
 
-I made both payments within two minutes of each other, because the network changes its rates. [An earlier payment with 20 members](https://stellar.expert/explorer/testnet/tx/2c84a3097de731f273e677493b94a3dda7f2d1854b281e0bd4edb1ed3dceda44) cost 0.1359589 XLM.
+I made both payments within a few minutes of each other, because the network changes its rates.
 
 ## How it works
 
@@ -52,7 +52,7 @@ I made both payments within two minutes of each other, because the network chang
 2. **Families put money in.** It is enough for a certain number of funerals. What is not used stays theirs. They can ask for it back on any day and nobody has to agree, but it returns only after a notice period, about 30 days in a real fund. Until then it still gives. Nobody can empty the fund when they hear that somebody has died. A new family is covered after a waiting time.
 3. **A death is reported.** The request names the person, the funeral home, what it is owed, and the family's account.
 4. **Two people confirm it.** The group chooses who can confirm when it starts, three people or more, and the contract lets a group ask for more than two. Nobody can confirm a request that pays them or their own family. New families are let in the same way.
-5. **Anybody can object.** After the confirmations there is time for members to say that something is wrong. Enough objections close the request: two, or one member in ten in a larger fund. The family it is about can close it alone, so nobody can be declared dead while they are there to say no. While a confirmed request waits, nobody can collect money. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
+5. **Anybody can object.** After the confirmations there is time for members to say that something is wrong. Enough objections close the request: two, or one member in ten in a larger fund. The family it is about can close it alone, so nobody can be declared dead while they are there to say no. A request that is confirmed before somebody's notice ends holds their money until there was time to pay. The family can ask again, and then everybody sees it and can object again. The practice fund skips this wait and says so.
 6. **The money goes out.** Anybody can send the payment, and it can only go to the accounts in the request. The funeral home is paid first and the family receives the rest.
 
 The fund never promises more than it holds, because a payment is one gift from each family that still has money in. If the person who died held the family's share, what is left of it passes to the family.
@@ -105,6 +105,7 @@ Not done, or not proven:
 - **The neighbours in the practice fund are played by the page.** Each has a real account with its own key, but no person is behind it.
 - **Two dishonest people who confirm can approve a lie about somebody who cannot answer.** They can also vote out the others. Each request pays for one funeral at most, a person can be paid for only once, the family it is about can stop it alone, and other members can object while there is time.
 - **A death that is reported late can still find somebody gone.** The notice period protects a funeral if it is reported and confirmed before the notice of a leaving family ends. After that, the family has left.
+- **A family may keep only one gift in the fund and refill it after each funeral.** It is covered like the others, but if two deaths come close together, the second payment is smaller.
 - **A confirmed request does not expire.** If nobody sends the payment for months, families that joined in between give to it too.
 - **No cash in or out.** A real group needs a local partner to turn cash into digital money. This version does not connect to one.
 - **Nobody from a real burial society has used it yet.** The need comes from published reports, not from my own interviews.
@@ -113,16 +114,18 @@ Not done, or not proven:
 - **Passkeys belong to one web address.** If the app moves to another domain, its passkeys do not come along. I tested them with the virtual authenticator of Chromium, not on every phone.
 - **Devices without passkeys keep a key in the browser.** It is stored unencrypted and is gone if the browser is cleared.
 - **Quiet shares.** The network archives a share that nobody has touched for about 175 days. The money stays in the contract, and the next transaction that uses the share should restore it. I have not tested that, and until then the app cannot show it.
-- **Joining has a cost.** In the recorded practice fund, joining cost each family 0.25 to 0.39 test lumens, mostly rent for keeping the share on the ledger. The app does not cover these fees for members.
+- **Joining has a cost.** In the recorded practice fund, joining cost each family 0.38 to 0.56 test lumens, mostly rent for keeping the share on the ledger. The app does not cover these fees for members.
 - **Local law.** Many countries regulate funeral cover. A real group must check its own rules first.
 
 ## Deployment
 
 | | |
 |---|---|
-| Contract code | `d877055066b177eda99c5186ff0471f3b1b634f7b75a78500f4e603bc30b4643` |
-| Practice fund | [`CDYGVIPVERQXNBJ47QM55QJ2PDH6Y4MMXDUZRGDXU5AXX4JBMZ5OK3DU`](https://stellar.expert/explorer/testnet/contract/CDYGVIPVERQXNBJ47QM55QJ2PDH6Y4MMXDUZRGDXU5AXX4JBMZ5OK3DU) |
-| Its funeral payment | [`0d2a495eabf5...`](https://stellar.expert/explorer/testnet/tx/0d2a495eabf53ebf4e496c5f01a6370a9544b38baa52f6ab441e2c36aa633874) |
+| Contract code | `b2628a3b0ab9b8b39d05a41e18a41c44d72879081f7ce1700ecc77aa12d95819` |
+| Opens passkey accounts | [`CA7TRMH44SO7UNU42EHELS4OJSKESMUO2MXGMNRUOOWFKYWDY3DC7KVK`](https://stellar.expert/explorer/testnet/contract/CA7TRMH44SO7UNU42EHELS4OJSKESMUO2MXGMNRUOOWFKYWDY3DC7KVK) |
+| Practice fund | [`CAMSG22WBSUPQ6CDE5BQDG2S3OECSTDUCW4PWJLV5SAM2NAKV7HS26WY`](https://stellar.expert/explorer/testnet/contract/CAMSG22WBSUPQ6CDE5BQDG2S3OECSTDUCW4PWJLV5SAM2NAKV7HS26WY) |
+| Its funeral payment | [`d6921c6f7758...`](https://stellar.expert/explorer/testnet/tx/d6921c6f775838bca61d16de1db5d8be368b7aa0d61ee3e82d41a01f4eb46c0f) |
+| Isaac's 75 pounds become 100 dollars | [`5082c1839d69...`](https://stellar.expert/explorer/testnet/tx/5082c1839d690e8316e87f28068686d1585af9e8ff121002be818465c2752e5a) |
 
 Every transaction of the practice fund is listed in [`deployments/demo.json`](deployments/demo.json).
 

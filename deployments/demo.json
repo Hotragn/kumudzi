@@ -1,73 +1,73 @@
 {
-  "society": "CDYGVIPVERQXNBJ47QM55QJ2PDH6Y4MMXDUZRGDXU5AXX4JBMZ5OK3DU",
+  "society": "CAMSG22WBSUPQ6CDE5BQDG2S3OECSTDUCW4PWJLV5SAM2NAKV7HS26WY",
   "transactions": [
     {
-      "text": "Started the Acacia Road fund",
-      "hash": "0000eeda6e2f310c778bd5dceed008d1f1a7489157dd62cabccb5a8ac47730ca"
+      "text": "Opened nine accounts with practice money. Isaac, in London, changed 75 pounds into 100 dollars",
+      "hash": "5082c1839d690e8316e87f28068686d1585af9e8ff121002be818465c2752e5a"
     },
     {
-      "text": "Opened nine accounts with practice money",
-      "hash": "3acfad5b6bd7e0aeae1b6c7651c2bab52e2810dcbf43a9262e42860c7be6b040"
+      "text": "Started the Acacia Road fund",
+      "hash": "03b00ab089aaf927e3f0e522b8d66b2f3eadc12415e0cd6b9d3a05ccf4b45606"
     },
     {
       "text": "Ruth Kamanga put in money for 4 funerals",
-      "hash": "baaa4dcf3be92a1caaf0e9baa1cefc0bd9abbb405ca66b68b849d2d0cf44c447"
-    },
-    {
-      "text": "Daniel Moyo put in money for 4 funerals",
-      "hash": "cf20f89b41c70a70f15fdfa1c9a0e17a2fb1f6acace7cff01b2ed64db2c7313d"
-    },
-    {
-      "text": "Isaac Tembo put in money for 4 funerals",
-      "hash": "9eed2e003e4afce976b44f8f6cbb30bf7f1e547b5c357f69d5a710d886b40ba1"
-    },
-    {
-      "text": "Joseph Phiri put in money for 4 funerals",
-      "hash": "0e8479838c59ff61a831d008da5d81ce7f57945843971fa0b3501483a41ba580"
+      "hash": "505c8490f4c61cabcafdbb74be587b6cede25a8dc2dad76fd476404aa7f29ad4"
     },
     {
       "text": "Mercy Chirwa put in money for 4 funerals",
-      "hash": "02f34b80d5fe39cae46ef5225d8430acb8723bc266276bac753653724b02a5f1"
+      "hash": "17df5f3fc486409884adf47573357e581651e68e4954429b827d7687bebd6f56"
     },
     {
-      "text": "Esnath Gondwe put in money for 4 funerals",
-      "hash": "004fd155960cde8d678abc2b913986ec333da78843823da8816793c1abc01f85"
+      "text": "Joseph Phiri put in money for 4 funerals",
+      "hash": "29b1a73ed9d7345d67ff597a4028eea37309c88e73b44cba54c8381cb6c4ccbd"
     },
     {
       "text": "Peter Mwale put in money for 4 funerals",
-      "hash": "638e28c5a61836f0c951d54fc637a05daf736061547ef6982023f063755f0786"
+      "hash": "5264cb6f2a14839615090b25587ef764c2500455f0b5f240b73fc8a9c50ab279"
+    },
+    {
+      "text": "Daniel Moyo put in money for 4 funerals",
+      "hash": "3175dc235dc48e7e7fa5b52bd7bad0fa454cf60465213b11b67b7ef4ae5d522e"
+    },
+    {
+      "text": "Isaac Tembo put in money for 4 funerals",
+      "hash": "6d45bea3a096533c1aaead7adacdda8c3b5a1e6f1866c14e8a91335183014e6a"
+    },
+    {
+      "text": "Esnath Gondwe put in money for 4 funerals",
+      "hash": "36b72ed4696f4b7f4e1aa602761b9146dec7abf330894d87bd8dffd111e9f0c5"
     },
     {
       "text": "You put in money for 4 funerals",
-      "hash": "a6fcb3e7954483736ff650a15e70d09a035f2de5372982afcb9be71e78ecbf74"
+      "hash": "c2b5604c11e5a8b31f011fc8e1cdf04e1c4114529b5f84f6e0510e89e620f1c7"
     },
     {
       "text": "Ruth Kamanga reported that her mother died",
-      "hash": "e9b34bfe7c28bfb6e54eb0e93df2024ac6acf9de10e312c6a06911f3352e935a"
+      "hash": "835cb720ebbb0a72ee33bdad2b08bb1ff05eaea6e9f03088b4e9de69ef689ce6"
     },
     {
       "text": "Daniel Moyo confirmed it",
-      "hash": "6e22aebeff45d56de0b7ecea2d47957a61b30fb645a90e78aae8ceeb33072edc"
+      "hash": "57b132bcdf151b2b47765544074394d09972787dde0a979549fba4d98ab56a92"
     },
     {
       "text": "You looked at the certificate and confirmed it",
-      "hash": "ecec3610ab8ee3f78e7656e5a6758be35ad832d013f53aedbb8f8108b97dd573"
+      "hash": "275d2ce0f6e6193011858df45756e9ee48a5939dc38809840f5e79309b043f81"
     },
     {
       "text": "The money was sent",
-      "hash": "0d2a495eabf53ebf4e496c5f01a6370a9544b38baa52f6ab441e2c36aa633874"
+      "hash": "d6921c6f775838bca61d16de1db5d8be368b7aa0d61ee3e82d41a01f4eb46c0f"
     },
     {
-      "text": "You report your own death and ask to be paid for it",
-      "hash": "e678afd385bdea022de662b1929e73a2a380654e2ffb593309e8aa425cc405a3"
+      "text": "You report that Daniel has died, and ask for the money to come to you",
+      "hash": "919793d15deb224a2e0ba36da97bd850ab46b2ae9d4279aee05758874d17be35"
     },
     {
-      "text": "Esnath Gondwe said this is not true",
-      "hash": "d560fde5808b1071d0c1bccbfda0d3ab10b8c2844f05a98100da064763a970d8"
+      "text": "Daniel Moyo said that he is alive",
+      "hash": "433099876bb71f109749ab446172cc73b291010411c99ccc4f2168dfa9b125cb"
     },
     {
-      "text": "Daniel Moyo said this is not true",
-      "hash": "336658174c81f37e59245121add6d2206e70f3da376eb2170b4592fa69629238"
+      "text": "You ask for your own $75.00 back",
+      "hash": "3f891afea5b33b453432ae8389bf432ea89805590f70ee3042128bea130c4a70"
     }
   ]
 }

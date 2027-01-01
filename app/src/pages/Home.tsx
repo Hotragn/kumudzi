@@ -8,7 +8,7 @@ import { EXAMPLE } from './Try.tsx';
 
 const FAMILIES = [...NEIGHBOURS.map(({ name }) => first(name)), 'You'];
 /** Recorded in deployments/thousand.json. */
-const THOUSAND = 'CCJTU4PE4UVAEIPLLRMCWMBWR3QABXHBFKJS5BIPYW5KREZYVEQTSN5E';
+const THOUSAND = 'CAUML72W7F2INMWT6M4UPIIAEOAOBPHFOUQQI2YRFZPRV2NBTNNEFJD7';
 
 export function HomePage() {
   const { funds, practices } = useDevice();
@@ -55,6 +55,7 @@ export function HomePage() {
           )}
         </div>
         <div className="example" aria-label="An example fund">
+          <span className="tag">Example</span>
           <p className="sum">{EXAMPLE.saved}</p>
           <p className="how">
             saved by 8 families. When someone dies, each gives {EXAMPLE.gift}. That makes <b>{EXAMPLE.total}</b>.
@@ -133,7 +134,7 @@ export function HomePage() {
       <section className="why">
         <h2>It works for a street, and for a thousand people</h2>
         <p>
-          We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. When somebody dies there, all 1,000 give in one payment, and it costs exactly the same network fee as in a fund of 20.
+          We ran <a href={`#/f/${THOUSAND}`}>a test fund with 1,000 members</a>. When somebody dies there, all 1,000 give in one payment, and the network charges exactly as much for it as in a fund of 20.
         </p>
         <p>
           Members do not have to live in one place. In the practice fund, Isaac pays from London in pounds, and his money arrives in dollars in the same moment.

@@ -21,7 +21,7 @@ export function useEnter(onFound: (me: Account) => unknown): Enter {
   if (!able || plain) {
     return {
       make: (name) => createAccount(name),
-      note: <p className="note">Your key stays in this browser. If you clear the browser or lose the phone, this account is gone. It holds $500 of play money.</p>,
+      note: <p className="note">Your account is kept in this browser, with $500 of play money in it. If you clear the browser or lose the device, the account is gone.</p>,
     };
   }
   return {

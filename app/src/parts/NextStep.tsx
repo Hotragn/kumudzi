@@ -123,10 +123,17 @@ function PracticeStep({ tried, started, onStart, open }: Step) {
         </a>
       }
     >
-      {!mine.left
+      {mine.asked && mine.asked.ready <= now ? (
+        <>
+          Your {worth(mine.asked.back)} is ready.{' '}
+          <button type="button" className="inline" onClick={() => document.querySelector('.yours')!.scrollIntoView({ block: 'center' })}>
+            Go and collect it
+          </button>
+        </>
+      ) : !mine.left
         ? 'You left, and what you had not used came back to you. Nobody had to agree.'
         : mine.asked
-          ? `Your ${worth(mine.asked.back)} ${mine.asked.ends > now ? `comes back to you ${when(mine.asked.ends, now)}` : 'is ready for you, further down'}.`
+          ? `Your ${worth(mine.asked.back)} comes back to you ${when(mine.asked.ready, now)}.`
           : `Your ${worth(mine.left)} stays in the fund for the next funeral.`}
     </Bar>
   );

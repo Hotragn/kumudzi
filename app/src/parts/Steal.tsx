@@ -104,7 +104,7 @@ export function StealSheet({ tried, onTried, onClose }: { tried: Attempts; onTri
         </ul>
         <p>The same rules stop whoever started the fund.</p>
         <p className="note">
-          What is left is a lie that two people who confirm tell together, about somebody who cannot answer. That is why everyone sees each request and can object, and why you choose people you would trust with your house keys.
+          One risk is left: two people who confirm could lie together about somebody who cannot answer. So everyone sees each request and can object, and you choose people you would trust with your house keys.
         </p>
       </Sheet>
     );

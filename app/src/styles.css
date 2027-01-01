@@ -1482,3 +1482,7 @@ button.inline {
     animation-duration: 3s;
   }
 }
+
+.example .tag {
+  margin: 0 0 0.5rem;
+}

@@ -113,7 +113,11 @@ test('a family is paid after a death, whoever leaves or loses a phone', async ()
   await second.sees('$10 from each of 4 families');
 
   // What Zione did not use comes back once nobody can be cheated by it.
+  await zione.sees('Thoko’s family has the money');
+  await zione.press('Done');
   await zione.press('Collect $30');
   await zione.sees('$0');
+  // Everything above can be looked up on the ledger.
+  console.log(`The fund: https://stellar.expert/explorer/testnet/contract/${new URL(invitation).hash.split('/')[2]}`);
   for (const phone of [thoko, second, mayamiko, chikondi, zione]) assert.deepEqual(phone.errors, [], phone.name);
 });

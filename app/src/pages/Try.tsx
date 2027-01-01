@@ -45,7 +45,7 @@ export function Filling({ joined, error }: { joined: string[]; error?: string })
         </h1>
         <p className="sum">{whole(SHARE * BigInt(there.length))}</p>
         <p className="how">
-          Eight families on one street. Each puts in {whole(SHARE)}. When someone dies, every family gives {whole(PRACTICE.stamp)} of it to the family that needs it.
+          Eight families from one street. Each puts in {whole(SHARE)}. When someone dies, every family gives {whole(PRACTICE.stamp)} of it to the family that needs it.
         </p>
         <Street
           families={[
