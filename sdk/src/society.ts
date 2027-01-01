@@ -15,7 +15,7 @@ import { assetOf, balanceOf } from './dollars.ts';
 import { send } from './invoke.ts';
 import { lockNames } from './names.ts';
 import type { Network } from './network.ts';
-import { sealOf, type PersonDetails } from './people.ts';
+import { matches, sealOf, type PersonDetails } from './people.ts';
 import { NotSentError, RoomyServer, UnknownOutcomeError, pause, submit } from './rpc.ts';
 import type { Signer } from './signer.ts';
 
@@ -41,7 +41,7 @@ export interface Totals {
   stamps: bigint;
   claims: number;
   unsent: bigint;
-  /** Unix seconds. Nobody can collect before, because a death was confirmed. */
+  /** Unix seconds. A death was confirmed, so money waits until then. See `collectable`. */
   held_until: bigint;
 }
 
@@ -49,8 +49,6 @@ export interface Person {
   seal: Uint8Array;
   /** Unix seconds. */
   since: bigint;
-  /** The same for the stretch of cover that ended at the book's `lapsed`. */
-  earlier: bigint | null;
   reports: number;
   buried: boolean;
 }
@@ -71,8 +69,8 @@ export interface Book {
   /** Unix seconds: when the present stamps began to count. */
   resumed: bigint;
   emptied: bigint;
-  lapsed_from: bigint;
-  lapsed: bigint;
+  /** Earlier stretches of cover, the latest last. */
+  past: { from: bigint; to: bigint; since: bigint[] }[];
   notice: Notice;
   people: Person[];
   /** Encrypted, see names.ts. */
@@ -127,6 +125,10 @@ const ATTEMPTS = 4;
 const TIME_LIMIT = 120;
 /** In ledgers, about ten minutes. */
 const AGREED_FOR = 100;
+/** What a person already agreed to, for the next attempt at the same transaction. */
+interface Agreement {
+  signed?: xdr.SorobanAuthorizationEntry;
+}
 const ROSTER_PAGE = 100;
 const ENTRIES_PER_REQUEST = 200;
 const spec = new Spec(contract.society);
@@ -225,8 +227,14 @@ export class Society {
   collect = (owner: Signer, book: string) =>
     this.write<Book>(owner, 'collect', { owner: owner.address, book });
   /** `all` is everybody in the book, with the new person at the end. */
-  addPerson = async (owner: Signer, book: string, all: PersonDetails[], key?: string) =>
-    this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal: sealOf(all.at(-1)!), names: await locked(all, key) });
+  addPerson = async (owner: Signer, book: string, all: PersonDetails[], key?: string) => {
+    // The names are written anew, so whoever is missing here would lose theirs.
+    const now = (await this.books([book])).get(book);
+    if (now?.names.length && !(key && now.people.every(({ seal }) => all.some((person) => matches(person, seal))))) {
+      throw new Error('This device cannot read all names in the book.');
+    }
+    return this.write<Book>(owner, 'add_person', { owner: owner.address, book, seal: sealOf(all.at(-1)!), names: await locked(all, key) });
+  };
   report = (reporter: Signer, report: Report) =>
     this.write<number>(reporter, 'report', { reporter: reporter.address, report });
   approve = (officer: Signer, claim: number) =>
@@ -260,11 +268,14 @@ export class Society {
 
   private async write<T>(signer: Signer, method: string, args?: object): Promise<Sent<T>> {
     await this.checkCode();
+    const agreement: Agreement = {};
     for (let attempt = 1; ; attempt++) {
       const tx = await this.call(method, args, signer);
       // Surfaces a contract error from the simulation before anything is signed.
       unwrap(tx.result);
-      if (signer.authorize) await this.agree(tx, signer);
+      // Anybody may send a payment, so nobody has to agree to it.
+      const asked = signer.authorize && tx.needsNonInvokerSigningBy().includes(signer.address);
+      if (asked) await this.agree(tx, signer, agreement);
       await tx.sign({ force: true });
       const result = await submit(new RoomyServer(this.network.rpcUrl), tx.signed as Transaction);
       if (result.status === 'SUCCESS') {
@@ -272,19 +283,27 @@ export class Society {
       }
       // Somebody else changed the society between simulation and execution. A
       // failed transaction has no effect, so it is safe to sign a new one.
-      if (attempt === ATTEMPTS) throw new NotSentError(`${method} failed, transaction ${result.txHash}`);
+      if (attempt === ATTEMPTS) {
+        // What a passkey signed is public now, and somebody could still send it until it runs out.
+        throw new (asked ? UnknownOutcomeError : NotSentError)(`${method} failed, transaction ${result.txHash}`);
+      }
       await pause(1000 * attempt);
     }
   }
 
-  /** Lets somebody who does not send the transaction agree to it. Then it costs more, because their account checks that. */
-  private async agree(tx: AssembledTransaction<unknown>, { address, authorize }: Signer) {
+  /**
+   * Lets somebody who does not send the transaction agree to it. Then it costs
+   * more, because their account checks that. A second attempt uses the same
+   * agreement, which the network accepts once. With a new one for each attempt,
+   * anybody could send the old ones too, and the person would pay twice.
+   */
+  private async agree(tx: AssembledTransaction<unknown>, { address, authorize }: Signer, agreement: Agreement) {
     const { sequence } = await new RoomyServer(this.network.rpcUrl).getLatestLedger();
     await tx.signAuthEntries({
       address,
       expiration: sequence + AGREED_FOR,
-      authorizeEntry: ((entry: xdr.SorobanAuthorizationEntry, _: unknown, until: number) =>
-        authorize!(entry, until, this.network.passphrase)) as never,
+      authorizeEntry: (async (entry: xdr.SorobanAuthorizationEntry, _: unknown, until: number) =>
+        (agreement.signed ??= await authorize!(entry, until, this.network.passphrase))) as never,
     });
     await tx.simulate();
     unwrap(tx.result);
@@ -339,6 +358,13 @@ function unwrap<T>(result: unknown): T {
 }
 
 const locked = async (people: PersonDetails[], key?: string) => (key ? lockNames(key, people) : new Uint8Array());
+
+/** When money that was asked back can be collected. The contract decides the same way. */
+export const collectable = ({ ends }: Notice, { held_until }: Pick<Totals, 'held_until'>, { window }: Pick<Rules, 'window'>) => {
+  const latest = ends + 2n * window;
+  const held = held_until < latest ? held_until : latest;
+  return held > ends ? held : ends;
+};
 
 /** How many members have to object to stop a claim. The contract counts the same way. */
 export const objectionsNeeded = ({ objections }: Pick<Rules, 'objections'>, { active }: Pick<Totals, 'active'>) =>

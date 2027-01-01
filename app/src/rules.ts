@@ -1,5 +1,5 @@
 /** What a fund's figures mean for the people in it. Nothing here touches the page or the network. */
-import type { Book, Claim, Rules } from '@kumudzi/sdk';
+import { collectable, type Book, type Claim, type Rules, type Totals } from '@kumudzi/sdk';
 
 /** When the first person in this family is covered, in seconds. Nothing if nobody is left to cover. */
 export function coveredFrom({ people }: Pick<Book, 'people'>, { waiting }: Pick<Rules, 'waiting'>): number | undefined {
@@ -30,13 +30,19 @@ export function stateOf(claim: Claim, { rules, books, now }: { rules: Pick<Rules
 export interface Asked {
   /** How many funerals' worth comes back, if none happens before. */
   back: number;
-  /** When, in seconds. */
+  /** When the notice is over, in seconds. */
   ends: number;
+  /** When they can collect it. Later than that, if a death was confirmed before. */
+  ready: number;
   /** All of it, so that the family is not covered after that. */
   leaving: boolean;
 }
 
-export function askedOf({ notice }: Pick<Book, 'notice'>, left: number): Asked | undefined {
+export function askedOf(
+  { notice }: Pick<Book, 'notice'>,
+  left: number,
+  { totals, rules }: { totals: Pick<Totals, 'held_until'>; rules: Pick<Rules, 'window'> },
+): Asked | undefined {
   const back = left - notice.keep;
-  return notice.ends > 0n && back > 0 ? { back, ends: Number(notice.ends), leaving: notice.keep === 0 } : undefined;
+  return notice.ends > 0n && back > 0 ? { back, ends: Number(notice.ends), ready: Number(collectable(notice, totals, rules)), leaving: notice.keep === 0 } : undefined;
 }

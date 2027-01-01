@@ -276,3 +276,19 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_death_counts_although_the_book_ran_out_twice_since() {
+    let w = World::new();
+    let (small, big) = (w.member(1), w.member(9));
+    w.wait(WAITING);
+    let death = w.death(&small, 1);
+    w.wait(1);
+    let stranger = w.someone();
+    w.mint.mint(&stranger, &(2 * STAMP));
+    for person in [1, 0] {
+        w.funeral(&big, person);
+        w.society.buy_stamps(&stranger, &small, &1);
+    }
+    w.society.report(&small, &death);
+}

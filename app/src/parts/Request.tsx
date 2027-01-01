@@ -116,15 +116,15 @@ export function RequestSheet({ id, onClose }: { id: number; onClose(): void }) {
                 Yes, I confirm it
               </Action>
             )}
-            {canStop && !answering && (
-              <button type="button" className={aboutYou ? 'main' : 'soft'} onClick={() => setDoubting('stop')}>
-                {aboutYou ? 'I am alive. Stop it' : 'Stop this request'}
-              </button>
-            )}
             {state === 'ready' && me && !aboutYou && (
               <Action act={() => send(() => society.pay(me.signer, id))} doing={`Sending ${show(shares.home + shares.family)}`}>
                 Send the money
               </Action>
+            )}
+            {canStop && !answering && (
+              <button type="button" className={aboutYou ? 'main' : 'soft'} onClick={() => setDoubting('stop')}>
+                {aboutYou ? 'I am alive. Stop it' : 'Stop this request'}
+              </button>
             )}
             {canDoubt && !answering && (
               <button type="button" className="soft" onClick={() => setDoubting('doubt')}>

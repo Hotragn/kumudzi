@@ -188,9 +188,8 @@ export function TakeOutSheet({ from, onClose }: { from: Member; onClose(): void 
 
 /** Money that was asked back: when it comes, and the buttons for it. */
 export function Returning({ from }: { from: Member }) {
-  const { society, me, refresh, worth, now, totals } = useFundParts();
-  const { back, ends } = from.asked!;
-  const held = Number(totals.held_until);
+  const { society, me, refresh, worth, now } = useFundParts();
+  const { back, ends, ready } = from.asked!;
   const act = (action: () => Promise<unknown>) => async () => {
     await action();
     await refresh();
@@ -210,9 +209,9 @@ export function Returning({ from }: { from: Member }) {
   return (
     <>
       <p className="how">
-        {held > now ? `A death was just confirmed, so nobody can collect money now. You can collect your ${worth(back)} ${when(held, now)}.` : `Your ${worth(back)} is ready.`}
+        {ready > now ? `A death was just confirmed, so your money still waits for it. You can collect your ${worth(back)} ${when(ready, now)}.` : `Your ${worth(back)} is ready.`}
       </p>
-      {held <= now && (
+      {ready <= now && (
         <Action act={act(() => society.collect(me!.signer, from.id))} doing={`Sending you ${worth(back)}`}>
           Collect {worth(back)}
         </Action>

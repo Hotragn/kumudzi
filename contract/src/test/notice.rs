@@ -171,6 +171,24 @@ fn a_confirmed_death_holds_money_for_two_windows_at_most() {
 }
 
 #[test]
+fn one_claim_after_another_cannot_keep_a_leaver_in() {
+    let w = World::new();
+    let (leaver, other) = (w.member(3), w.member(3));
+    w.wait(WAITING);
+    w.society.give_notice(&leaver, &leaver, &0);
+    w.wait(NOTICE);
+    // Two officers approve a lie as often as it takes. The family stops each one at once.
+    for _ in 0..2 {
+        let claim = w.society.report(&w.officers[0], &w.death(&other, 1));
+        w.approve(claim);
+        w.society.object(&other, &other, &claim);
+        w.wait(2 * WINDOW - 1);
+    }
+    w.collect(&leaver);
+    assert_eq!(w.token.balance(&leaver), 100 * STAMP);
+}
+
+#[test]
 fn a_member_whose_cover_is_over_cannot_stop_a_claim() {
     let w = World::new();
     let (member, other) = (w.member(5), w.member(5));

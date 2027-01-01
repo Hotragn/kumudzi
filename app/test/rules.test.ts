@@ -26,10 +26,14 @@ test('a confirmed request can be paid only after the time to object', () => {
 });
 
 test('money asked back is what the notice does not keep, as long as it is still there', () => {
-  const asked = (keep: number, ends: bigint, left: number) => askedOf({ notice: { keep, ends } }, left);
+  const fund = { totals: { held_until: 0n }, rules: { window: 60n } };
+  const asked = (keep: number, ends: bigint, left: number) => askedOf({ notice: { keep, ends } }, left, fund);
   assert.equal(asked(0, 0n, 4), undefined);
-  assert.deepEqual(asked(0, 900n, 4), { back: 4, ends: 900, leaving: true });
-  assert.deepEqual(asked(1, 900n, 4), { back: 3, ends: 900, leaving: false });
+  assert.deepEqual(asked(0, 900n, 4), { back: 4, ends: 900, ready: 900, leaving: true });
+  assert.deepEqual(asked(1, 900n, 4), { back: 3, ends: 900, ready: 900, leaving: false });
+  // A death that is confirmed holds it for two windows after the notice at most.
+  const held = (held_until: bigint) => askedOf({ notice: { keep: 0, ends: 900n } }, 4, { ...fund, totals: { held_until } })?.ready;
+  assert.deepEqual([held(850n), held(960n), held(5000n)], [900, 960, 1020]);
   // Funerals used up what was asked for.
   assert.equal(asked(2, 900n, 2), undefined);
 });

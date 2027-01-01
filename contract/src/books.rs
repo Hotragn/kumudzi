@@ -3,12 +3,14 @@ use soroban_sdk::{token::TokenClient, Address, Bytes, BytesN, Env, Vec};
 
 use crate::events::{Bought, Collected, Joined, NoticeCancelled, NoticeGiven};
 use crate::store;
-use crate::types::{Book, Error, Key, Notice, Person, Rules, Totals};
+use crate::types::{Book, Error, Key, Notice, Person, Rules, Stretch, Totals};
 
 const MAX_STAMPS: u32 = 1_000;
 const MAX_PEOPLE: u32 = 12;
 /// In bytes. Enough for the names, birth dates and salts of 12 people.
 const MAX_NAMES: u32 = 3_000;
+/// Stretches of cover a book remembers. Each one more takes a funeral that empties it.
+const MAX_PAST: u32 = 6;
 
 /// Records one officer's consent. An address may join once as many officers
 /// have admitted it as are needed to approve a claim.
@@ -63,8 +65,7 @@ pub fn open(
         until: totals.funerals,
         resumed: env.ledger().timestamp(),
         emptied: 0,
-        lapsed: 0,
-        lapsed_from: 0,
+        past: Vec::new(env),
         notice: Notice::default(),
         people: Vec::new(env),
         names: short(names)?,
@@ -162,7 +163,10 @@ pub fn collect(env: &Env, owner: &Address, id: &Address) -> Result<Book, Error> 
     if now < ends {
         return Err(Error::NoticeRunning);
     }
-    if now < totals.held_until {
+    let rules = store::rules(env);
+    // A claim approved after the end of the notice holds this money no longer, or
+    // one claim after another could hold it forever.
+    if now < totals.held_until.min(ends + hold(&rules)) {
         return Err(Error::Held);
     }
     book.notice = Notice::default();
@@ -177,7 +181,6 @@ pub fn collect(env: &Env, owner: &Address, id: &Address) -> Result<Book, Error> 
         stamps,
     }
     .publish(env);
-    let rules = store::rules(env);
     TokenClient::new(env, &rules.token).transfer(
         &env.current_contract_address(),
         &book.owner,
@@ -251,17 +254,24 @@ fn resume(env: &Env, totals: &Totals, book: &mut Book) {
     // does not have to wait again. After that, they could be waiting for a death.
     let soon = now < ended.saturating_add(store::rules(env).notice);
     let gave_to_all = book.until == totals.funerals && ended == store::turn(env, book.until).paid_at && soon;
-    book.lapsed_from = book.resumed;
-    book.lapsed = ended;
-    book.notice = Notice::default();
+    let mut since = Vec::new(env);
     for i in 0..book.people.len() {
         let mut person = book.people.get_unchecked(i);
-        person.earlier = Some(person.since);
+        since.push_back(person.since);
         if !gave_to_all {
             person.since = now;
+            book.people.set(i, person);
         }
-        book.people.set(i, person);
     }
+    if book.past.len() == MAX_PAST {
+        book.past.pop_front();
+    }
+    book.past.push_back(Stretch {
+        from: book.resumed,
+        to: ended,
+        since,
+    });
+    book.notice = Notice::default();
     if !gave_to_all {
         book.from = totals.funerals;
     }
@@ -287,7 +297,6 @@ fn cover(env: &Env, book: &mut Book, seal: BytesN<32>) -> Result<(), Error> {
     book.people.push_back(Person {
         seal,
         since: env.ledger().timestamp(),
-        earlier: None,
         reports: 0,
         buried: false,
     });

@@ -37,7 +37,8 @@ pub struct Totals {
     pub claims: u32,
     /// Paid out on paper but not yet received, because an account could not take it.
     pub unsent: i128,
-    /// Nobody can collect before this time, because a claim was approved.
+    /// A claim was approved, so until this time nobody can collect whose notice
+    /// was still running then.
     pub held_until: u64,
 }
 
@@ -55,14 +56,24 @@ pub struct Book {
     pub resumed: u64,
     /// When a notice to leave ended the cover of a book that is now empty, or zero.
     pub emptied: u64,
-    /// When the stretch of cover before this one began and ended, or zero.
-    pub lapsed_from: u64,
-    pub lapsed: u64,
+    /// Earlier stretches of cover, the latest last.
+    pub past: Vec<Stretch>,
     pub notice: Notice,
     /// The holder first, then the relatives they cover.
     pub people: Vec<Person>,
     /// Their names, encrypted with a key that only the society's members have.
     pub names: Bytes,
+}
+
+/// A time in which a book was covered. A death on one of these days still counts,
+/// also after the book has run out or was filled again.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Stretch {
+    pub from: u64,
+    pub to: u64,
+    /// When the waiting period of each person began, in the order of the book.
+    pub since: Vec<u64>,
 }
 
 /// The owner of a book has asked for money back.
@@ -89,8 +100,6 @@ pub struct Person {
     pub seal: BytesN<32>,
     /// When this person's waiting period began.
     pub since: u64,
-    /// The same for the stretch of cover that ended at `lapsed`.
-    pub earlier: Option<u64>,
     /// How often the owner of the book has reported this person's death.
     pub reports: u32,
     /// True once a funeral has been paid for them.
@@ -252,7 +261,7 @@ pub enum Error {
     NoticeOver = 34,
     /// This book is leaving, so it takes no new stamps. The owner can cancel the notice.
     Leaving = 35,
-    /// A death was just confirmed, so nobody can collect until the funeral is paid.
+    /// A death was just confirmed, so this money waits until there was time to pay for the funeral.
     Held = 36,
     /// The encrypted names take more than 3,000 bytes.
     NamesTooLong = 37,

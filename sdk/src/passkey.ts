@@ -119,6 +119,10 @@ export async function openPasskeyAccount(network: Network, publicKey: Uint8Array
   return address;
 }
 
+/** Keeps an account on the ledger for about 170 more days. The network archives what nobody pays for. */
+export const keepPasskeyAccount = (network: Network, publicKey: Uint8Array, payer: Keypair) =>
+  invoke(network, keySigner(payer), network.accounts, 'open', [bytes(publicKey)]);
+
 /**
  * Finds the account of a passkey on a phone that has never seen it. A signature
  * fits two public keys, and at most one of them has an account on the ledger.

@@ -42,22 +42,33 @@ impl Accounts {
         env.storage().instance().set(&Key::Verifier, &verifier);
     }
 
-    /// Opens the account of this passkey. Anyone may pay for it, because the
-    /// passkey is the only one that can sign for it.
+    /// Opens the account of this passkey, or keeps it on the ledger for longer if
+    /// it is open already. Anyone may pay for it, because the passkey is the only
+    /// one that can sign for it.
     pub fn open(env: Env, passkey: BytesN<65>) -> Address {
+        let account = Self::address(env.clone(), passkey.clone());
+        if !account.exists() {
+            Self::deploy(&env, passkey);
+        }
+        let verifier: Address = env.storage().instance().get(&Key::Verifier).unwrap();
+        for contract in [env.current_contract_address(), verifier, account.clone()] {
+            env.deployer()
+                .extend_ttl_for_contract_instance(contract.clone(), KEEP - DAY, KEEP);
+            env.deployer().extend_ttl_for_code(contract, KEEP - DAY, KEEP);
+        }
+        account
+    }
+
+    fn deploy(env: &Env, passkey: BytesN<65>) {
         let storage = env.storage().instance();
-        env.deployer()
-            .extend_ttl_for_contract_instance(env.current_contract_address(), KEEP - 17_280, KEEP);
-        env.deployer()
-            .extend_ttl_for_code(env.current_contract_address(), KEEP - 17_280, KEEP);
         let code: BytesN<32> = storage.get(&Key::Code).unwrap();
         let verifier: Address = storage.get(&Key::Verifier).unwrap();
-        let signers = vec![&env, Signer::External(verifier, passkey.clone().into())];
-        let policies: Map<Address, Val> = Map::new(&env);
-        let arguments: Vec<Val> = (signers, policies).into_val(&env);
+        let signers = vec![env, Signer::External(verifier, passkey.clone().into())];
+        let policies: Map<Address, Val> = Map::new(env);
+        let arguments: Vec<Val> = (signers, policies).into_val(env);
         env.deployer()
-            .with_current_contract(salt(&env, passkey))
-            .deploy_contract(ContractExecutable::Wasm(code), arguments)
+            .with_current_contract(salt(env, passkey))
+            .deploy_contract(ContractExecutable::Wasm(code), arguments);
     }
 
     /// Where the account of this passkey is, or would be.
@@ -68,7 +79,9 @@ impl Accounts {
     }
 }
 
-/// In ledgers, about 170 days. Whoever opens an account keeps this contract on the ledger too.
+/// In ledgers, which close about every five seconds.
+const DAY: u32 = 17_280;
+/// About 170 days.
 const KEEP: u32 = 3_000_000;
 
 fn salt(env: &Env, passkey: BytesN<65>) -> BytesN<32> {

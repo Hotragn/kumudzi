@@ -84,8 +84,10 @@ proptest! {
                     let book = &books[b % books.len()];
                     let left = w.stamps_left(book);
                     let notice = w.society.book(book).given_notice().cloned();
-                    let over = notice.as_ref().is_some_and(|notice| notice.ends <= w.now())
-                        && w.society.totals().held_until <= w.now();
+                    let held = w.society.totals().held_until;
+                    let over = notice
+                        .as_ref()
+                        .is_some_and(|notice| notice.ends <= w.now() && held.min(notice.ends + 2 * WINDOW) <= w.now());
                     let owner = w.society.book(book).owner;
                     prop_assert_eq!(w.society.try_collect(&owner, book).is_ok(), over);
                     if over {

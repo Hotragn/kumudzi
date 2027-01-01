@@ -55,7 +55,7 @@ export function useFundParts() {
       // After the holder of a share dies, it belongs to whoever received the money.
       yours: book.owner === address,
       left,
-      asked: askedOf(book, left),
+      asked: askedOf(book, left, fund),
     }))
     .sort(byRow);
   const nameOf = (id: string) =>

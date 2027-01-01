@@ -10,6 +10,7 @@ import {
   findPasskeyAccount,
   fund,
   isPerson,
+  keepPasskeyAccount,
   keySigner,
   matches,
   openAccount,
@@ -48,6 +49,8 @@ interface StoredAccount {
   /** With a passkey, this key only sends transactions and pays for them. It cannot touch the member's money. */
   secret: string;
   passkey?: SavedPasskey;
+  /** When its account was last kept on the ledger, in milliseconds. */
+  kept?: number;
   /** Somebody that a person plays on their own phone, to test a fund. */
   standIn?: boolean;
 }
@@ -162,7 +165,18 @@ export async function createPasskeyAccount(name: string): Promise<Account> {
   const { credential, publicKey } = await createPasskey(name.trim());
   const payer = Keypair.random();
   const address = await openPasskeyAccount(TESTNET, publicKey, payer, POCKET);
-  return remember({ name: name.trim(), secret: payer.secret(), passkey: savedPasskey(address, credential, publicKey) });
+  return remember({ name: name.trim(), secret: payer.secret(), passkey: savedPasskey(address, credential, publicKey), kept: Date.now() });
+}
+
+/** The network archives accounts that nobody pays for, after months. So a phone that is in use pays now and then. */
+export async function keepAccounts() {
+  for (const { secret, passkey, kept = 0 } of device.accounts) {
+    if (!passkey || Date.now() - kept < 30 * DAY * 1000) continue;
+    const mark = (at: number) => change(({ accounts }) => ({ accounts: accounts.map((account) => (account.secret === secret ? { ...account, kept: at } : account)) }));
+    mark(Date.now());
+    // The next visit tries again.
+    await keepPasskeyAccount(TESTNET, passkeyOf(passkey).publicKey, Keypair.fromSecret(secret)).catch(() => mark(kept));
+  }
 }
 
 /** Finds the account of a passkey again, on a new phone or in a browser that was cleared. */

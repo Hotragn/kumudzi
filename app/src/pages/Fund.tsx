@@ -1,7 +1,7 @@
 /** One fund. Everybody in it sees this same screen. */
 import { TESTNET, neighboursMove, pause } from '@kumudzi/sdk';
 import { useEffect, useRef, useState } from 'react';
-import { accountsFor, rememberFund, useDevice, type Account } from '../device.ts';
+import { accountsFor, keepAccounts, rememberFund, useDevice, type Account } from '../device.ts';
 import { Activity, useActivity } from '../parts/Activity.tsx';
 import { CheckSheet } from '../parts/Check.tsx';
 import { AddSheet, CoverSheet, JoinSheet, Returning, TakeOutSheet } from '../parts/Money.tsx';
@@ -35,6 +35,7 @@ export function FundPage({ id, asking, replacing }: { id: string } & Asks) {
   const me = chosen ?? inFund ?? accounts[0];
 
   useNames(snapshot?.books, device.keys[id]);
+  useEffect(() => void keepAccounts(), []);
   const name = snapshot?.rules.name;
   useEffect(() => {
     if (name) rememberFund(id, name);

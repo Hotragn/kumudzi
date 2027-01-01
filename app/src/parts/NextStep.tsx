@@ -171,7 +171,7 @@ function PracticeRequest({ id, open }: { id: number; open(next: Open): void }) {
 
 function RealStep({ needed, open }: Step) {
   const fund = useFundParts();
-  const { mine, me, books, claims, confirms, worth, members, rules, officers, totals, now } = fund;
+  const { mine, me, books, claims, confirms, worth, members, rules, officers, now } = fund;
   const address = me?.signer.address;
   const going = [...claims].filter(([, claim]) => ['asking', 'waiting', 'ready'].includes(stateOf(claim, fund)));
   const [forYou] =
@@ -234,7 +234,7 @@ function RealStep({ needed, open }: Step) {
     );
   }
   if (going.length > 0) return <RequestBar id={going[0]![0]} open={open} />;
-  if (mine.asked && mine.asked.ends <= now && Number(totals.held_until) <= now) {
+  if (mine.asked && mine.asked.ready <= now) {
     return <Bar title={`Your ${worth(mine.asked.back)} is ready`}>You asked for it back. Collect it under “Your money”.</Bar>;
   }
   if (members.length === 1) {

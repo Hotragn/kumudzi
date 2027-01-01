@@ -4,7 +4,9 @@ use soroban_sdk::{token::TokenClient, vec, Address, Env};
 use crate::books;
 use crate::events::{Approved, Objected, OfficerReplaced, Paid, Reported};
 use crate::store;
-use crate::types::{Book, Claim, Due, Error, Key, Notice, Payout, Person, Report, Rules, Stage, Totals};
+use crate::types::{
+    Book, Claim, Due, Error, Key, Notice, Payout, Person, Report, Rules, Stage, Stretch, Totals,
+};
 
 /// A member's own reports of one death. Officers can report again after that.
 const MAX_REPORTS: u32 = 5;
@@ -26,7 +28,7 @@ pub fn report(env: &Env, reporter: &Address, report: Report) -> Result<u32, Erro
     }
     let mut person = unburied(&book, report.person)?;
     let mut totals = store::totals(env);
-    check_cover(env, &totals, &book, &person, report.died)?;
+    check_cover(env, &totals, &book, report.person, report.died)?;
     if !is_officer {
         if person.reports == MAX_REPORTS {
             return Err(Error::TooManyReports);
@@ -272,16 +274,18 @@ fn unburied(book: &Book, index: u32) -> Result<Person, Error> {
 
 /// The person must have been covered on the day they died, even if the book
 /// has run out or been filled again since.
-fn check_cover(env: &Env, totals: &Totals, book: &Book, person: &Person, died: u64) -> Result<(), Error> {
+fn check_cover(env: &Env, totals: &Totals, book: &Book, person: u32, died: u64) -> Result<(), Error> {
     if died > env.ledger().timestamp() {
         return Err(Error::BadDate);
     }
     let waiting = store::rules(env).waiting;
-    let earlier = person.earlier.is_some_and(|since| died >= since + waiting);
-    if earlier && (book.lapsed_from..book.lapsed).contains(&died) {
+    let covered_before = book.past.iter().any(|Stretch { from, to, since }| {
+        (from..to).contains(&died) && since.get(person).is_some_and(|since| died >= since + waiting)
+    });
+    if covered_before {
         return Ok(());
     }
-    if died < person.since + waiting {
+    if died < book.people.get_unchecked(person).since + waiting {
         return Err(Error::StillWaiting);
     }
     let ended = books::cover_ended(env, totals, book).unwrap_or(u64::MAX);

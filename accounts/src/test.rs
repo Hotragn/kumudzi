@@ -1,6 +1,7 @@
+use soroban_sdk::testutils::{Deployer as _, Ledger as _};
 use soroban_sdk::{contractimport, Address, Bytes, BytesN, Env};
 
-use crate::{Accounts, AccountsClient};
+use crate::{Accounts, AccountsClient, DAY, KEEP};
 
 /// OpenZeppelin's smart account v0.8.0, as it is on testnet under this hash.
 mod smart_account {
@@ -49,9 +50,19 @@ fn an_account_opens_where_its_passkey_says_and_only_that_passkey_can_sign() {
 }
 
 #[test]
-fn an_account_cannot_be_opened_twice() {
+fn opening_an_account_again_only_keeps_it_for_longer() {
     let env = Env::default();
     let (accounts, _) = accounts(&env);
-    accounts.open(&passkey(&env, 4));
-    assert!(accounts.try_open(&passkey(&env, 4)).is_err());
+    let account = accounts.open(&passkey(&env, 4));
+    let lives = || env.deployer().get_contract_instance_ttl(&account);
+    assert_eq!(lives(), KEEP);
+    env.ledger().with_mut(|ledger| ledger.sequence_number += 30 * DAY);
+    assert_eq!(lives(), KEEP - 30 * DAY);
+
+    assert_eq!(accounts.open(&passkey(&env, 4)), account);
+    assert_eq!(lives(), KEEP);
+    assert_eq!(
+        smart_account::Client::new(&env, &account).get_context_rules_count(),
+        1
+    );
 }
